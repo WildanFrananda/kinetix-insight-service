@@ -26,17 +26,22 @@ decode_opl_text <- function(text) {
   return(text)
 }
 
-parse_opl_tags <- function(line) {
+extract_opl_tag_blob <- function(line) {
   if (!is.character(line) || length(line) != 1L || !nzchar(line)) {
-    return(character(0))
+    return("")
   }
 
-  pos <- regexpr(" T([^ ]*)$", line)
-  if (pos[[1L]] < 0L) {
-    return(character(0))
+  m <- regexec(" T([^ ]*)( |$)", line)
+  parts <- regmatches(line, m)[[1L]]
+  if (length(parts) < 2L) {
+    return("")
   }
 
-  tag_blob <- substring(line, pos[[1L]] + 2L)
+  return(parts[[2L]])
+}
+
+parse_opl_tags <- function(line) {
+  tag_blob <- extract_opl_tag_blob(line)
   if (!nzchar(tag_blob)) {
     return(character(0))
   }
@@ -65,19 +70,28 @@ extract_streets_from_opl_lines <- function(lines) {
     return(character(0))
   }
 
-  tag_lines <- lines[grepl(" T", lines, fixed = TRUE) & grepl("name=", lines, fixed = TRUE)]
+  tag_lines <- lines[
+    grepl(" T", lines, fixed = TRUE) &
+      grepl("highway=", lines, fixed = TRUE) &
+      grepl("name=", lines, fixed = TRUE)
+  ]
   if (length(tag_lines) == 0L) {
     return(character(0))
   }
 
+  blobs <- sub("^.* T([^ ]*)( .*)?$", "\\1", tag_lines)
+  has_hw <- grepl("(^|,)highway=", blobs)
+  has_name <- grepl("(^|,)name=", blobs)
+  blobs <- blobs[has_hw & has_name]
+  if (length(blobs) == 0L) {
+    return(character(0))
+  }
+
+  raw_encoded <- unique(sub("^(?:.*,)?name=([^,]+).*$", "\\1", blobs, perl = TRUE))
   raw_names <- vapply(
-    tag_lines,
-    function(ln) {
-      tags <- parse_opl_tags(ln)
-      if (!("highway" %in% names(tags)) || !("name" %in% names(tags))) {
-        return("")
-      }
-      return(trimws(gsub("[[:space:]]+", " ", tags[["name"]])))
+    raw_encoded,
+    function(enc) {
+      return(trimws(gsub("[[:space:]]+", " ", decode_opl_text(enc))))
     },
     "",
     USE.NAMES = FALSE
@@ -153,6 +167,12 @@ extract_osm_addresses_opl <- function(lines, max_records = 5000L, seed = 42L) {
     return(list())
   }
 
+  target_max <- as.integer(max_records)
+  if (length(addr_lines) > target_max) {
+    set.seed(as.integer(seed))
+    addr_lines <- addr_lines[sample.int(length(addr_lines))]
+  }
+
   records <- list()
   seen_raw <- new.env(hash = TRUE, parent = emptyenv())
   idx <- 0L
@@ -196,22 +216,18 @@ extract_osm_addresses_opl <- function(lines, max_records = 5000L, seed = 42L) {
     }
 
     assign(dedup_key, TRUE, envir = seen_raw)
-    records[[length(records) + 1L]] <- list(
-      doc_id = length(records) + 1L,
+    next_id <- length(records) + 1L
+    records[[next_id]] <- list(
+      doc_id = next_id,
       raw_address = raw_addr,
       tokens = tokenize_address(raw_addr),
       labels = character(0),
       gold = gold,
       osm_full = first_non_empty_tag(tags, c("addr:full"))
     )
-  }
 
-  if (length(records) > as.integer(max_records)) {
-    set.seed(as.integer(seed))
-    chosen <- sort(sample.int(length(records), as.integer(max_records)))
-    records <- records[chosen]
-    for (k in seq_along(records)) {
-      records[[k]]$doc_id <- k
+    if (next_id >= target_max) {
+      break
     }
   }
 

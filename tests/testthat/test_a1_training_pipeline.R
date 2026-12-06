@@ -13,7 +13,8 @@ testthat::test_that("decode_opl_text and parse_opl_tags decode Osmium OPL hex es
   raw_line <- paste0(
     "n12345 v2 dV c1 t2026-12-01T00:00:00Z i1 umapper ",
     "Taddr:street=Jalan%20%Jend.%20%Sudirman%2c%%20%Kav.%20%5,addr:housenumber=12A,",
-    "addr:city=Jakarta%20%Selatan,addr:postcode=12190,note=100%25%%20%ok%3d%true"
+    "addr:city=Jakarta%20%Selatan,addr:postcode=12190,note=100%25%%20%ok%3d%true ",
+    "x106.8229 y-6.2088"
   )
 
   tags <- parse_opl_tags(raw_line)
@@ -26,18 +27,19 @@ testthat::test_that("decode_opl_text and parse_opl_tags decode Osmium OPL hex es
 
 testthat::test_that("OSM OPL extractors exclude held-out test streets from training streets", {
   highway_lines <- c(
-    "w1 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Thighway=primary,name=Jalan%20%Sudirman",
-    "w2 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Thighway=residential,name=Jalan%20%Mawar",
-    "w3 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Thighway=residential,name=Gang%20%Melati",
-    "w4 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Tbuilding=yes,name=Mall%20%Besar"
+    "w1 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Thighway=primary,name=Jalan%20%Sudirman Nn101,n102,n103",
+    "w2 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Thighway=residential,name=Jalan%20%Mawar Nn201,n202",
+    "w3 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Thighway=residential,name=Gang%20%Melati Nn301,n302",
+    "w4 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Tbuilding=yes,name=Mall%20%Besar Nn401,n402"
   )
 
   addr_lines <- c(
     paste0(
       "n10 v1 dV c1 t2026-12-01T00:00:00Z i1 ua ",
-      "Taddr:street=Jl.%20%Sudirman,addr:housenumber=10,addr:city=Jakarta%20%Pusat,addr:postcode=10220"
+      "Taddr:street=Jl.%20%Sudirman,addr:housenumber=10,addr:city=Jakarta%20%Pusat,addr:postcode=10220 ",
+      "x106.82 y-6.20"
     ),
-    "n11 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Taddr:street=Jalan%20%Sendirian"
+    "n11 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Taddr:street=Jalan%20%Sendirian x106.83 y-6.21"
   )
 
   streets <- extract_streets_from_opl_lines(highway_lines)
@@ -82,13 +84,13 @@ testthat::test_that("run_a1_training_pipeline exports non-rds artefacts and real
   highways_opl <- file.path(work_dir, "highways.opl")
   writeLines(
     c(
-      "w1 v1 Thighway=primary,name=Jalan%20%Merdeka",
-      "w2 v1 Thighway=primary,name=Jalan%20%Asia%20%Afrika",
-      "w3 v1 Thighway=residential,name=Jalan%20%Braga",
-      "w4 v1 Thighway=residential,name=Jalan%20%Diponegoro",
-      "w5 v1 Thighway=residential,name=Jalan%20%Pemuda",
-      "w6 v1 Thighway=primary,name=Jalan%20%Thamrin",
-      "w7 v1 Thighway=primary,name=Jalan%20%Gatot%20%Subroto"
+      "w1 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Thighway=primary,name=Jalan%20%Merdeka Nn1,n2",
+      "w2 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Thighway=primary,name=Jalan%20%Asia%20%Afrika Nn3,n4",
+      "w3 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Thighway=residential,name=Jalan%20%Braga Nn5,n6",
+      "w4 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Thighway=residential,name=Jalan%20%Diponegoro Nn7,n8",
+      "w5 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Thighway=residential,name=Jalan%20%Pemuda Nn9,n10",
+      "w6 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Thighway=primary,name=Jalan%20%Thamrin Nn11,n12",
+      "w7 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Thighway=primary,name=Jalan%20%Gatot%20%Subroto Nn13,n14"
     ),
     highways_opl
   )
@@ -97,12 +99,12 @@ testthat::test_that("run_a1_training_pipeline exports non-rds artefacts and real
   writeLines(
     c(
       paste0(
-        "n1 v1 Taddr:street=Jalan%20%Thamrin,addr:housenumber=15,",
-        "addr:suburb=Menteng,addr:city=Jakarta%20%Pusat,addr:postcode=10310"
+        "n1 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Taddr:street=Jalan%20%Thamrin,addr:housenumber=15,",
+        "addr:suburb=Menteng,addr:city=Jakarta%20%Pusat,addr:postcode=10310 x106.82 y-6.19"
       ),
       paste0(
-        "n2 v1 Taddr:street=Jalan%20%Gatot%20%Subroto,addr:housenumber=88A,",
-        "addr:suburb=Cijagra,addr:district=Lengkong,addr:city=Bandung,addr:postcode=40265"
+        "n2 v1 dV c1 t2026-12-01T00:00:00Z i1 ua Taddr:street=Jalan%20%Gatot%20%Subroto,addr:housenumber=88A,",
+        "addr:suburb=Cijagra,addr:district=Lengkong,addr:city=Bandung,addr:postcode=40265 x107.61 y-6.92"
       )
     ),
     addr_opl
