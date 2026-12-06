@@ -1,0 +1,9 @@
+{
+  "r.executablePath": "${workspaceFolder}/bin/r-lsp",
+  "r.consolePath": "${workspaceFolder}/bin/r-lsp",
+  "r.lsp.enabled": true,
+  "r.lsp.use_stdio": true,
+  "r.lsp.diagnostics": true,
+  "r.lsp.promptToInstall": false,
+  "r.useRenvLibPath": false
+}

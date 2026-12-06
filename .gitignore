@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.contracts/
+.RData
+.Rhistory
+.Rproj.user/
+renv/library/
+renv/staging/
+renv/python/
+tests/fixtures/pki/
+*.rds
+*.RDS

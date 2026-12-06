@@ -1,0 +1,57 @@
+#!/bin/sh
+set -eu
+
+PATH="/usr/local/bin:/opt/homebrew/bin:/Applications/Docker.app/Contents/Resources/bin:$PATH"
+export PATH
+
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+IMAGE="kinetix-insight-toolchain:local"
+
+if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+  echo "kinetix-insight-toolchain:local is not built yet; run bin/dev bin/ci first" >&2
+  exit 1
+fi
+
+EXTRA_MOUNTS=""
+for arg in "$@"; do
+  case "$arg" in
+    /*)
+      if [ -f "$arg" ]; then
+        case "$arg" in
+          "$REPO_ROOT"/*) ;;
+          *)
+            dir="$(dirname "$arg")"
+            EXTRA_MOUNTS="$EXTRA_MOUNTS -v $dir:$dir:ro"
+            ;;
+        esac
+      fi
+      ;;
+  esac
+done
+
+ENV_FLAGS=""
+for var in \
+  VSCR_LSP_DEBUG \
+  VSCR_LSP_VIRTUAL_DOCUMENTS \
+  VSCR_LSP_SYNTHETIC_WORKSPACE \
+  VSCR_USE_RENV_LIB_PATH \
+  LANG
+do
+  eval "val=\${$var:-}"
+  if [ -n "$val" ]; then
+    ENV_FLAGS="$ENV_FLAGS -e $var"
+  fi
+done
+
+TTY_FLAG="-i"
+if [ -t 0 ] && [ -t 1 ]; then
+  TTY_FLAG="-it"
+fi
+
+# shellcheck disable=SC2086
+exec docker run --rm $TTY_FLAG \
+  -v "$REPO_ROOT:$REPO_ROOT" \
+  $EXTRA_MOUNTS \
+  $ENV_FLAGS \
+  -w "$REPO_ROOT" \
+  "$IMAGE" R "$@"

@@ -1,0 +1,28 @@
+include:
+  - project: 'WildanFrananda/kinetix-infrastructure'
+    ref: main
+    file: '/ci/service-ci.yml'
+
+stages:
+  - verify
+  - build
+  - test
+
+secret-scan:
+  extends: .secret-scan
+
+build-image:
+  extends: .build-image
+
+verify:
+  image: rocker/r-ver:4.6.2@sha256:b344cf44c8cfb787d9e091cb88a9694fbc771e7600edaa7b545030babfc05bf3
+  stage: test
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends ca-certificates cmake curl g++ git libgrpc++-dev libprotobuf-dev libprotoc-dev libssl-dev libuv1-dev libxml2-dev make openssl pkgconf protobuf-compiler protobuf-compiler-grpc wget zlib1g-dev && rm -rf /var/lib/apt/lists/*
+    - arch="$(dpkg --print-architecture)" && tarball="step_linux_0.30.2_${arch}.tar.gz" && wget -q -O "/tmp/$tarball" "https://github.com/smallstep/cli/releases/download/v0.30.2/$tarball" && (cd /tmp && grep " $tarball\$" "$CI_PROJECT_DIR/toolchain/step.sha256" | sha256sum -c -) && tar -xzf "/tmp/$tarball" -C /tmp && install -m 0755 /tmp/step_0.30.2/bin/step /usr/local/bin/step
+    - MAKEFLAGS="-j$(nproc)" R -q -e 'options(repos = c(CRAN = "https://cloud.r-project.org"), timeout = 600, download.file.method = "curl", download.file.extra = "--retry 5 --retry-delay 2 --retry-all-errors -fsSL"); install.packages("renv"); renv::restore(library = "/usr/local/lib/R/site-library", prompt = FALSE)'
+  script:
+    - sh bin/ci
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

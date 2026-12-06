@@ -1,0 +1,39 @@
+#!/bin/sh
+set -eu
+
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="https://github.com/WildanFrananda/kinetix-contracts.git"
+TAG="v1.9.0"
+COMMIT="4885702f6b5526a446ff0473723bb42f08391b4f"
+DEST="$HERE/.contracts"
+
+if [ -d "$DEST/.git" ]; then
+  got="$(git -C "$DEST" rev-parse HEAD)"
+  if [ "$got" = "$COMMIT" ]; then
+    echo "contracts already at $TAG ($COMMIT)"
+    exit 0
+  fi
+  rm -rf "$DEST"
+fi
+
+rm -rf "$DEST"
+git clone --depth 1 --branch "$TAG" --quiet "$REPO" "$DEST"
+
+got="$(git -C "$DEST" rev-parse HEAD)"
+if [ "$got" != "$COMMIT" ]; then
+  echo "$TAG resolves to $got, but this service is pinned to $COMMIT" >&2
+  rm -rf "$DEST"
+  exit 1
+fi
+
+for proto in \
+  common/v1/common.proto \
+  insight/v1/insight.proto
+do
+  if [ ! -f "$DEST/proto/$proto" ]; then
+    echo "$TAG has no proto/$proto" >&2
+    exit 1
+  fi
+done
+
+echo "contracts synced at $TAG ($COMMIT)"

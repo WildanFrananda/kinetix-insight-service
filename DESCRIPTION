@@ -1,0 +1,22 @@
+Package: kinetixinsight
+Title: Kinetix Insight Learned Model Scoring Service
+Version: 0.1.0
+Authors@R: person("Kinetix", "Engineering", role = c("aut", "cre"), email = "engineering@kinetix.invalid")
+Description: Learned-model scoring and prediction service for the Kinetix e-commerce ecosystem.
+License: Apache License (>= 2.0)
+Encoding: UTF-8
+Depends:
+    R (>= 4.6.0)
+Imports:
+    crfsuite,
+    httpuv,
+    jsonlite,
+    later,
+    rgrpc,
+    RProtoBuf
+Suggests:
+    lintr,
+    renv,
+    styler,
+    testthat,
+    xml2

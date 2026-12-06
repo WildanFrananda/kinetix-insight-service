@@ -1,0 +1,54 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")/.."
+
+out="tests/fixtures/pki"
+
+rm -rf "$out"
+mkdir -p "$out"
+
+authority() {
+  mkdir -p "$out/$1"
+  step certificate create "$2" "$out/$1/ca.crt" "$out/$1/ca.key" \
+    --profile root-ca --no-password --insecure --not-after 24h >/dev/null 2>&1
+}
+
+leaf() {
+  name="$1"
+  authority_name="$2"
+  common_name="$3"
+  shift 3
+  mkdir -p "$out/$name"
+
+  sans=""
+  for san in "$@"; do
+    sans="$sans --san $san"
+  done
+
+  step certificate create "$common_name" "$out/$name/tls.crt" "$out/$name/tls.key" \
+    --profile leaf --ca "$out/$authority_name/ca.crt" --ca-key "$out/$authority_name/ca.key" $sans \
+    --not-after 24h --no-password --insecure >/dev/null 2>&1
+  cp "$out/$authority_name/ca.crt" "$out/$name/ca.pem"
+}
+
+authority ca "Kinetix test mesh CA"
+authority foreign-ca "Another mesh CA"
+
+leaf insight ca kinetix-insight-service \
+  spiffe://kinetix.local/service/insight kinetix-insight-service localhost 127.0.0.1
+
+leaf identity ca kinetix-identity-service \
+  spiffe://kinetix.local/service/identity kinetix-identity-service localhost
+
+leaf matching ca kinetix-matching-service \
+  spiffe://kinetix.local/service/matching kinetix-matching-service localhost
+
+leaf impostor ca kinetix-identity-service \
+  spiffe://kinetix.local/service/review kinetix-identity-service localhost
+
+leaf cn-only ca kinetix-identity-service \
+  kinetix-identity-service localhost
+
+leaf foreign-identity foreign-ca kinetix-identity-service \
+  spiffe://kinetix.local/service/identity kinetix-identity-service localhost

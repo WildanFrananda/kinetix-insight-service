@@ -1,0 +1,16 @@
+name: kinetix-insight-toolchain
+
+services:
+  toolchain:
+    build:
+      context: .
+    image: kinetix-insight-toolchain:local
+    working_dir: /workspace
+    environment:
+      RENV_PATHS_CACHE: /renv-cache
+    volumes:
+      - ..:/workspace
+      - renv_cache:/renv-cache
+
+volumes:
+  renv_cache:

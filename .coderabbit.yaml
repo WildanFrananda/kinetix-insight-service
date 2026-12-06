@@ -1,0 +1,24 @@
+language: "en-US"
+reviews:
+  profile: "assertive"
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "main"
+      - "development"
+  path_instructions:
+    - path: "R/**"
+      instructions: |
+        - Enforce Kinetix R house rules strictly: zero comments anywhere in R code, English only, explicit `return(...)` on every function, opening braces on the same line, multi-line calls/signatures placing one argument per line with the closing parenthesis on its own line, and blank lines between distinct contexts.
+        - Every S3 value constructor belongs in `R/types/` (one type per file, named after the type).
+        - Flag any hardcoded fallback secrets, default environment fallbacks, mocked/dummy responses, or `.rds` deserialization.
+        - Unavailable models must answer `UNSCORED`, never a fabricated prediction or zero risk.
+    - path: "R/domain/**"
+      instructions: |
+        Ensure domain modules stay pure base R with zero I/O, network, protobuf, or infrastructure package calls.
+    - path: "tests/**"
+      instructions: |
+        Verify hand-written fakes in `tests/fakes/` are used without mocking frameworks, zero comments appear in test code, and every function uses explicit `return(...)`.
+chat:
+  auto_reply: true

@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")/.."
+
+sh bin/sync-contracts
+sh bin/test-pki
+Rscript scripts/check_house_style.R
+Rscript scripts/check_boundaries.R
+Rscript scripts/check_style_and_lint.R
+sh bin/test
