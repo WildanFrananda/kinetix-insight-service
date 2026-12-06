@@ -46,11 +46,15 @@ fi
 sha256sum "${WORK_DIR}/indonesia-latest.osm.pbf" > "${EXPORT_DIR}/dataset/LICENSES/indonesia-latest.osm.pbf.sha256"
 
 echo "[4/5] Extracting Indonesian highway streets and real hand-typed addr:* objects via osmium..."
-osmium tags-filter "${WORK_DIR}/indonesia-latest.osm.pbf" w/highway --omit-referenced --overwrite -o "${WORK_DIR}/id_highways.osm.pbf"
-osmium cat "${WORK_DIR}/id_highways.osm.pbf" -f opl | grep 'name=' > "${WORK_DIR}/id_highways.opl"
+if [ ! -s "${WORK_DIR}/id_highways.opl" ]; then
+  osmium tags-filter "${WORK_DIR}/indonesia-latest.osm.pbf" w/highway --omit-referenced --overwrite -o "${WORK_DIR}/id_highways.osm.pbf"
+  osmium cat "${WORK_DIR}/id_highways.osm.pbf" -f opl | grep 'name=' > "${WORK_DIR}/id_highways.opl"
+fi
 
-osmium tags-filter "${WORK_DIR}/indonesia-latest.osm.pbf" nwr/addr:street --omit-referenced --overwrite -o "${WORK_DIR}/id_addr.osm.pbf"
-osmium cat "${WORK_DIR}/id_addr.osm.pbf" -f opl > "${WORK_DIR}/id_addr.opl"
+if [ ! -s "${WORK_DIR}/id_addr.opl" ]; then
+  osmium tags-filter "${WORK_DIR}/indonesia-latest.osm.pbf" nwr/addr:street --omit-referenced --overwrite -o "${WORK_DIR}/id_addr.osm.pbf"
+  osmium cat "${WORK_DIR}/id_addr.osm.pbf" -f opl > "${WORK_DIR}/id_addr.opl"
+fi
 
 echo "[5/5] Running pure R A1 training, real-OSM evaluation, and Parquet/CRFSuite export..."
 Rscript "${REPO_ROOT}/training/a1_address_parser/train_a1_kaggle.R" \

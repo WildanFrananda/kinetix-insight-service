@@ -97,18 +97,26 @@ predict_crf_records <- function(crf_model, records, prepared_gazetteer, feat_col
     return(list())
   }
 
-  preds <- vector("list", n)
-  for (i in seq_len(n)) {
-    toks <- records[[i]]$tokens
-    if (length(toks) == 0L) {
-      preds[[i]] <- new_parsed_address()
-      next
-    }
+  preds <- replicate(n, new_parsed_address(), simplify = FALSE)
+  non_empty_idx <- which(vapply(records, function(r) length(r$tokens) > 0L, TRUE))
+  if (length(non_empty_idx) == 0L) {
+    return(preds)
+  }
 
-    feat_df <- build_crf_token_features(toks, prepared_gazetteer, doc_id = 1L)
-    crf_x <- crfsuite::crf_cbind_attributes(feat_df, terms = feat_cols, by = "doc_id")
-    out <- stats::predict(crf_model, newdata = crf_x, group = crf_x$doc_id)
-    preds[[i]] <- assemble_tagged_address(toks, as.character(out$label))
+  feat_list <- lapply(
+    non_empty_idx,
+    function(i) {
+      return(build_crf_token_features(records[[i]]$tokens, prepared_gazetteer, doc_id = i))
+    }
+  )
+  all_feats <- as.data.frame(data.table::rbindlist(feat_list, use.names = TRUE))
+  crf_x <- crfsuite::crf_cbind_attributes(all_feats, terms = feat_cols, by = "doc_id")
+  out <- stats::predict(crf_model, newdata = crf_x, group = crf_x$doc_id)
+  label_groups <- split(as.character(out$label), all_feats$doc_id)
+
+  for (i in non_empty_idx) {
+    key <- as.character(i)
+    preds[[i]] <- assemble_tagged_address(records[[i]]$tokens, label_groups[[key]])
   }
 
   return(preds)
