@@ -161,7 +161,9 @@ testthat::test_that("end-to-end fixture CRF trains without .rds and serves via s
     }
   )
   train_df <- do.call(rbind, feat_list)
-  crf_x <- crfsuite::crf_cbind_attributes(train_df, terms = feat_cols, by = "doc_id")
+  crf_x <- build_crf_attribute_matrix(train_df, feat_cols)
+  testthat::expect_false("label" %in% colnames(crf_x))
+  testthat::expect_equal(colnames(crf_x), feat_cols)
 
   model_root <- tempfile("a1-fixture-model-")
   slot_dir <- file.path(model_root, "address_parser", "live")
@@ -172,7 +174,7 @@ testthat::test_that("end-to-end fixture CRF trains without .rds and serves via s
   crfsuite::crf(
     y = train_df$label,
     x = crf_x,
-    group = crf_x$doc_id,
+    group = train_df$doc_id,
     method = "lbfgs",
     file = crf_file,
     options = list(max_iterations = 40L, c1 = 0.1, c2 = 0.1)

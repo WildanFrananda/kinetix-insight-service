@@ -24,6 +24,10 @@ address_crf_feature_columns <- function() {
       "prev2_lower",
       "next_lower",
       "next2_lower",
+      "prev_shape",
+      "next_shape",
+      "prev_is_comma",
+      "next_is_comma",
       "prev_is_street_prefix",
       "prev_is_number_prefix",
       "prev_is_village_prefix",
@@ -35,7 +39,9 @@ address_crf_feature_columns <- function() {
       "in_district",
       "in_city",
       "in_province",
-      "in_city_alias"
+      "in_city_alias",
+      "prev_in_city",
+      "next_in_city"
     )
   )
 }
@@ -191,12 +197,26 @@ build_crf_token_features <- function(tokens, gazetteer, doc_id = 1L) {
       return(logical(0))
     }
 
-    if (n <= offset) {
-      return(rep(FALSE, n))
+    if (offset > 0L) {
+      if (n <= offset) {
+        return(rep(FALSE, n))
+      }
+      return(c(rep(FALSE, offset), vec[seq_len(n - offset)]))
     }
 
-    return(c(rep(FALSE, offset), vec[seq_len(n - offset)]))
+    step <- -offset
+    if (n <= step) {
+      return(rep(FALSE, n))
+    }
+    return(c(vec[(step + 1L):n], rep(FALSE, step)))
   }
+
+  shapes <- token_word_shape(tokens)
+  is_comma <- tokens == ","
+  in_village_lgl <- match_ngram_gazetteer(clean_lower, sets$villages)
+  in_district_lgl <- match_ngram_gazetteer(clean_lower, sets$districts)
+  in_city_lgl <- match_ngram_gazetteer(clean_lower, sets$cities)
+  in_province_lgl <- match_ngram_gazetteer(clean_lower, sets$provinces)
 
   rel_pos <- if (n > 1L) (seq_len(n) - 1.0) / (n - 1.0) else 0.0
   pos_bucket <- ifelse(
@@ -223,7 +243,7 @@ build_crf_token_features <- function(tokens, gazetteer, doc_id = 1L) {
     token_id = seq_len(n),
     token = tokens,
     lower = lower,
-    shape = token_word_shape(tokens),
+    shape = shapes,
     prefix2 = prefix_n(lower, 2L),
     prefix3 = prefix_n(lower, 3L),
     suffix2 = suffix_n(lower, 2L),
@@ -245,6 +265,10 @@ build_crf_token_features <- function(tokens, gazetteer, doc_id = 1L) {
     prev2_lower = shift_chr(lower, 2L, "<BOS2>"),
     next_lower = shift_chr(lower, -1L, "<EOS>"),
     next2_lower = shift_chr(lower, -2L, "<EOS2>"),
+    prev_shape = shift_chr(shapes, 1L, "<BOS>"),
+    next_shape = shift_chr(shapes, -1L, "<EOS>"),
+    prev_is_comma = ifelse(shift_lgl(is_comma, 1L), "1", "0"),
+    next_is_comma = ifelse(shift_lgl(is_comma, -1L), "1", "0"),
     prev_is_street_prefix = ifelse(shift_lgl(is_street_prefix, 1L), "1", "0"),
     prev_is_number_prefix = ifelse(shift_lgl(is_number_prefix, 1L), "1", "0"),
     prev_is_village_prefix = ifelse(shift_lgl(is_village_prefix, 1L), "1", "0"),
@@ -252,15 +276,36 @@ build_crf_token_features <- function(tokens, gazetteer, doc_id = 1L) {
     prev_is_city_prefix = ifelse(shift_lgl(is_city_prefix, 1L), "1", "0"),
     prev_is_rt_marker = ifelse(shift_lgl(is_rt_marker, 1L), "1", "0"),
     prev_is_rw_marker = ifelse(shift_lgl(is_rw_marker, 1L), "1", "0"),
-    in_village = ifelse(match_ngram_gazetteer(clean_lower, sets$villages), "1", "0"),
-    in_district = ifelse(match_ngram_gazetteer(clean_lower, sets$districts), "1", "0"),
-    in_city = ifelse(match_ngram_gazetteer(clean_lower, sets$cities), "1", "0"),
-    in_province = ifelse(match_ngram_gazetteer(clean_lower, sets$provinces), "1", "0"),
+    in_village = ifelse(in_village_lgl, "1", "0"),
+    in_district = ifelse(in_district_lgl, "1", "0"),
+    in_city = ifelse(in_city_lgl, "1", "0"),
+    in_province = ifelse(in_province_lgl, "1", "0"),
     in_city_alias = ifelse(clean_lower %in% aliases, "1", "0"),
+    prev_in_city = ifelse(shift_lgl(in_city_lgl, 1L), "1", "0"),
+    next_in_city = ifelse(shift_lgl(in_city_lgl, -1L), "1", "0"),
     stringsAsFactors = FALSE
   )
 
   return(df)
+}
+
+build_crf_attribute_matrix <- function(feat_df, feature_columns = address_crf_feature_columns()) {
+  missing_cols <- setdiff(feature_columns, names(feat_df))
+  if (length(missing_cols) > 0L) {
+    stop(sprintf("missing CRF feature columns: %s", paste(missing_cols, collapse = ", ")))
+  }
+
+  n <- nrow(feat_df)
+  k <- length(feature_columns)
+  mat <- matrix("", nrow = n, ncol = k)
+  colnames(mat) <- feature_columns
+
+  for (j in seq_len(k)) {
+    col_name <- feature_columns[[j]]
+    mat[, j] <- paste0(col_name, "=", as.character(feat_df[[col_name]]))
+  }
+
+  return(mat)
 }
 
 title_case_words <- function(text) {

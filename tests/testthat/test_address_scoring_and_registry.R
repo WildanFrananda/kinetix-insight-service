@@ -79,12 +79,12 @@ testthat::test_that("directory_model_store loads gazetteer and crfsuite models a
   train_labels <- c("B-STREET", "I-STREET", "O", "B-NUMBER", "B-VILLAGE", "B-CITY")
   feat_df <- build_crf_token_features(train_tokens, gaz_data)
   feat_cols <- address_crf_feature_columns()
-  crf_train <- crfsuite::crf_cbind_attributes(feat_df, terms = feat_cols, by = "doc_id")
+  crf_train <- build_crf_attribute_matrix(feat_df, feat_cols)
   crf_path <- file.path(shadow_dir, "address.crfsuite")
   crfsuite::crf(
     y = train_labels,
     x = crf_train,
-    group = crf_train$doc_id,
+    group = feat_df$doc_id,
     method = "lbfgs",
     file = crf_path,
     options = list(max_iterations = 25L)

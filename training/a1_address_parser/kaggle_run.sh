@@ -2,12 +2,12 @@
 set -euo pipefail
 
 REPO_ROOT="${1:-/kaggle/working/kinetix-insight-service}"
-WORK_DIR="${2:-/kaggle/working/a1_work}"
+WORK_DIR="${2:-/tmp/a1_work}"
 EXPORT_DIR="${3:-/kaggle/working/a1_export}"
-TRAIN_N="${4:-50000}"
+TRAIN_N="${4:-35000}"
 VAL_N="${5:-5000}"
 TEST_MAX="${6:-5000}"
-MAX_ITER="${7:-150}"
+MAX_ITER="${7:-100}"
 
 WILAYAH_COMMIT="c2eff0881e3c75b8822f8c84ea9d23affc11aadb"
 WILAYAH_SQL_URL="https://raw.githubusercontent.com/cahyadsn/wilayah/${WILAYAH_COMMIT}/db/wilayah.sql"

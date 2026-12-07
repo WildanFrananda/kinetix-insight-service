@@ -110,8 +110,8 @@ predict_crf_records <- function(crf_model, records, prepared_gazetteer, feat_col
     }
   )
   all_feats <- as.data.frame(data.table::rbindlist(feat_list, use.names = TRUE))
-  crf_x <- crfsuite::crf_cbind_attributes(all_feats, terms = feat_cols, by = "doc_id")
-  out <- stats::predict(crf_model, newdata = crf_x, group = crf_x$doc_id)
+  crf_x <- build_crf_attribute_matrix(all_feats, feat_cols)
+  out <- stats::predict(crf_model, newdata = crf_x, group = all_feats$doc_id)
   label_groups <- split(as.character(out$label), all_feats$doc_id)
 
   for (i in non_empty_idx) {
@@ -216,7 +216,7 @@ run_a1_training_pipeline <- function(
 
   feat_cols <- address_crf_feature_columns()
   train_df <- build_crf_training_frame(train_records, prepared_gaz)
-  crf_x <- crfsuite::crf_cbind_attributes(train_df, terms = feat_cols, by = "doc_id")
+  crf_x <- build_crf_attribute_matrix(train_df, feat_cols)
 
   dataset_dir <- file.path(export_dir, "dataset")
   model_dir <- file.path(export_dir, "model")
@@ -224,13 +224,19 @@ run_a1_training_pipeline <- function(
   dir.create(model_dir, recursive = TRUE, showWarnings = FALSE)
 
   crf_path <- file.path(model_dir, "address.crfsuite")
+  min_freq <- if (length(train_records) >= 1000L) 3L else 1L
   crfsuite::crf(
     y = train_df$label,
     x = crf_x,
-    group = crf_x$doc_id,
+    group = train_df$doc_id,
     method = "lbfgs",
     file = crf_path,
-    options = list(max_iterations = as.integer(max_iter), c1 = c1, c2 = c2)
+    options = list(
+      max_iterations = as.integer(max_iter),
+      c1 = c1,
+      c2 = c2,
+      feature.minfreq = min_freq
+    )
   )
 
   crf_model <- crfsuite::as.crf(crf_path)
