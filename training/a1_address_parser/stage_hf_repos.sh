@@ -38,7 +38,7 @@ cp "${REPO_ROOT}/R/domain/address_features.R" "${SPC_STAGE}/domain/address_featu
 cp "${REPO_ROOT}/R/domain/address_gazetteer_baseline.R" "${SPC_STAGE}/domain/address_gazetteer_baseline.R"
 
 if [ -n "${MODEL_COMMIT}" ]; then
-  sed "s/REPLACE_WITH_40_CHAR_COMMIT_SHA/${MODEL_COMMIT}/g" \
+  sed "s/^ARG HF_MODEL_COMMIT=.*/ARG HF_MODEL_COMMIT=${MODEL_COMMIT}/" \
     "${SPC_STAGE}/Dockerfile" > "${SPC_STAGE}/Dockerfile.tmp"
   mv "${SPC_STAGE}/Dockerfile.tmp" "${SPC_STAGE}/Dockerfile"
 fi
