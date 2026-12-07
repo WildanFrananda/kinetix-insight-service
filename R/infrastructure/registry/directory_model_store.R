@@ -93,12 +93,8 @@ load_address_model_slot <- function(model_dir, alias_name = "live") {
         },
         parse_tokens = function(tokens) {
           feat_df <- build_crf_token_features(tokens, gazetteer)
-          crf_data <- crfsuite::crf_cbind_attributes(
-            feat_df,
-            terms = attr_cols,
-            by = "doc_id"
-          )
-          pred <- stats::predict(crf_model, newdata = crf_data, group = crf_data$doc_id)
+          crf_x <- build_crf_attribute_matrix(feat_df, attr_cols)
+          pred <- stats::predict(crf_model, newdata = crf_x, group = feat_df$doc_id)
           conf <- if (!is.null(pred$marginal) && length(pred$marginal) > 0L) {
             mean(as.double(pred$marginal), na.rm = TRUE)
           } else {

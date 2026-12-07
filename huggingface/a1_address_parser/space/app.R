@@ -55,8 +55,8 @@ parse_with_space_crf <- function(bundle, raw_text) {
   }
 
   feat_df <- build_crf_token_features(tokens, bundle$gazetteer, doc_id = 1L)
-  crf_x <- crfsuite::crf_cbind_attributes(feat_df, terms = bundle$feature_columns, by = "doc_id")
-  pred <- stats::predict(bundle$crf, newdata = crf_x, group = crf_x$doc_id)
+  crf_x <- build_crf_attribute_matrix(feat_df, bundle$feature_columns)
+  pred <- stats::predict(bundle$crf, newdata = crf_x, group = feat_df$doc_id)
   labels <- as.character(pred$label)
   conf <- if (!is.null(pred$marginal) && length(pred$marginal) > 0L) {
     mean(as.double(pred$marginal), na.rm = TRUE)
