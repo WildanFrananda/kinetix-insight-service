@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Indonesian Address Parser — Pure-R CRFSuite Demo</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="hero">
+        <div class="hero-top">
+          <p class="eyebrow">WildanFrananda / indonesian-address-crf</p>
+          <span class="badge" id="model-badge">Loading model…</span>
+        </div>
+        <h1>Indonesian Address Parser</h1>
+        <p class="subtitle">
+          Linear-chain CRF trained in pure R (<code>crfsuite</code>) on Kepmendagri regions and leak-free Indonesian OpenStreetMap streets, evaluated on 5,000 real hand-typed OSM addresses. Runs client-side in your browser with exact Viterbi decoding.
+        </p>
+        <nav class="links" aria-label="Project links">
+          <a href="https://huggingface.co/WildanFrananda/indonesian-address-crf" target="_blank" rel="noopener noreferrer">Model Card</a>
+          <a href="https://huggingface.co/datasets/WildanFrananda/indonesian-address-synthetic" target="_blank" rel="noopener noreferrer">Dataset (ODbL)</a>
+          <a href="https://github.com/WildanFrananda/kinetix-insight-service" target="_blank" rel="noopener noreferrer">Pure-R Source</a>
+        </nav>
+      </header>
+
+      <section class="panel" aria-labelledby="input-heading">
+        <div class="panel-header">
+          <h2 id="input-heading">Free-Text Indonesian Address</h2>
+          <div class="metrics-strip" aria-live="polite">
+            <span class="metric-chip">Confidence: <strong id="confidence-val">—</strong></span>
+            <span class="metric-chip">Latency: <strong id="latency-val">—</strong></span>
+          </div>
+        </div>
+
+        <label class="sr-only" for="address-input">Indonesian free-text address</label>
+        <textarea
+          id="address-input"
+          rows="3"
+          spellcheck="false"
+          placeholder="Example: jln mawar no.12 rt3/rw5 menteng jakpus 10310"
+        >jln mawar no.12 rt3/rw5 menteng jakpus 10310</textarea>
+
+        <div class="samples" role="group" aria-label="Sample Indonesian addresses">
+          <span class="samples-label">Samples:</span>
+          <button type="button" class="sample-btn" data-sample="jln mawar no.12 rt3/rw5 menteng jakpus 10310">Jakpus + RT/RW</button>
+          <button type="button" class="sample-btn" data-sample="jl. asia afrika 88a cijagra lengkong bdg 40265">Bandung</button>
+          <button type="button" class="sample-btn" data-sample="gg melati no 4b rt 02 rw 07 dago coblong bandung">Gang + RT/RW</button>
+          <button type="button" class="sample-btn" data-sample="jalan jend sudirman kav 52 kebayoran baru jaksel dki jakarta 12190">Sudirman Jaksel</button>
+          <button type="button" class="sample-btn" data-sample="jl diponegoro no 15 gubeng sby jawa timur 60281">Surabaya</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="fields-caption">
+        <div tabindex="0" role="region" aria-labelledby="fields-caption" class="table-wrapper">
+          <table class="data-table fields-table">
+            <caption id="fields-caption">Parsed Fields — CRFSuite vs Gazetteer Baseline</caption>
+            <thead>
+              <tr>
+                <th scope="col">Field</th>
+                <th scope="col">CRFSuite (Trained in R)</th>
+                <th scope="col">Gazetteer Baseline</th>
+              </tr>
+            </thead>
+            <tbody id="fields-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="tokens-caption">
+        <div tabindex="0" role="region" aria-labelledby="tokens-caption" class="table-wrapper">
+          <table class="data-table tokens-table">
+            <caption id="tokens-caption">Token-Level BIO Sequence</caption>
+            <thead>
+              <tr>
+                <th scope="col">Token</th>
+                <th scope="col">CRF Tag</th>
+                <th scope="col">Marginal</th>
+                <th scope="col">Baseline Tag</th>
+              </tr>
+            </thead>
+            <tbody id="tokens-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="footnote">
+        <p>
+          Open Database License (ODbL 1.0) · Derived from OpenStreetMap Indonesia (© OpenStreetMap contributors) and Kepmendagri 300.2.2-2138/2025 via <code>cahyadsn/wilayah</code> (MIT). Suggestions only — always confirm before mutating shipping or billing records.
+        </p>
+      </footer>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

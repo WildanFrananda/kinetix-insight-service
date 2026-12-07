@@ -25,7 +25,7 @@ out: street=Jl. Mawar · number=12 · rt=003 · rw=005 · district=Menteng · ci
 
 - **Training & serving code:** [`WildanFrananda/kinetix-insight-service`](https://github.com/WildanFrananda/kinetix-insight-service)
 - **Dataset:** [`WildanFrananda/indonesian-address-synthetic`](https://huggingface.co/datasets/WildanFrananda/indonesian-address-synthetic)
-- **Interactive Demo (Shiny for R):** [`WildanFrananda/indonesian-address-parser`](https://huggingface.co/spaces/WildanFrananda/indonesian-address-parser)
+- **Interactive Demo (Static Client-Side CRF):** [`WildanFrananda/indonesian-address-parser`](https://huggingface.co/spaces/WildanFrananda/indonesian-address-parser)
 
 ## Artefact Format (Zero `.rds`)
 
