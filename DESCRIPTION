@@ -12,6 +12,8 @@ Imports:
     httpuv,
     jsonlite,
     later,
+    lightgbm,
+    Matrix,
     rgrpc,
     RProtoBuf
 Suggests:
