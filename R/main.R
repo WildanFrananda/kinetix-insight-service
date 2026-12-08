@@ -58,7 +58,7 @@ run_service_main <- function() {
   serve_forever <- function() {
     repeat {
       poll_insight_grpc_once(grpc_rt, timeout_ms = 25L)
-      httpuv::service(timeoutMs = 0L)
+      httpuv::service(timeoutMs = NA_integer_)
     }
     return(invisible(TRUE))
   }

@@ -1,0 +1,71 @@
+#!/bin/sh
+set -eu
+
+DEST_ROOT="${1:-}"
+SLOT="${2:-live}"
+
+if [ -z "$DEST_ROOT" ]; then
+  echo "usage: $0 <model_dir_root> [live|shadow]" >&2
+  exit 1
+fi
+
+case "$SLOT" in
+  live|shadow) ;;
+  *)
+    echo "slot must be 'live' or 'shadow', got: $SLOT" >&2
+    exit 1
+    ;;
+esac
+
+MODEL_COMMIT="cbe8b510a9b54c5700c4f3bf1a75ff7d987e912f"
+BASE_URL="${INSIGHT_MODEL_SOURCE_BASE_URL:-https://huggingface.co/WildanFrananda/indonesian-address-crf/resolve/${MODEL_COMMIT}}"
+
+EXPECTED_CRF_SHA="26cf4a9ba3d871ace3434c68bffe89a43e63a352d6afcbf43f89e9c30d7bd6a0"
+EXPECTED_GAZ_SHA="24a9079f6382a48f3a298a3b1e36ed6bfb8fbda7ef748a8a555c38a664654de4"
+EXPECTED_MANIFEST_SHA="4300df21d15ec1b9579c2759907467c93f616587849a95ff7f9c76b1ae3d21d7"
+
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
+
+verify_sha() {
+  file="$1"
+  expected="$2"
+  actual="$(sha256_of "$file")"
+  if [ "$actual" != "$expected" ]; then
+    echo "checksum mismatch for $file: expected $expected, got $actual" >&2
+    exit 1
+  fi
+}
+
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/insight-sync-a1.XXXXXX")"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+curl --retry 5 --retry-delay 2 -fsSL "${BASE_URL}/address.crfsuite" -o "${TMP_DIR}/address.crfsuite"
+curl --retry 5 --retry-delay 2 -fsSL "${BASE_URL}/gazetteer.json" -o "${TMP_DIR}/gazetteer.json"
+curl --retry 5 --retry-delay 2 -fsSL "${BASE_URL}/manifest.json" -o "${TMP_DIR}/manifest.json"
+
+verify_sha "${TMP_DIR}/address.crfsuite" "$EXPECTED_CRF_SHA"
+verify_sha "${TMP_DIR}/gazetteer.json" "$EXPECTED_GAZ_SHA"
+verify_sha "${TMP_DIR}/manifest.json" "$EXPECTED_MANIFEST_SHA"
+
+if find "$TMP_DIR" -iname '*.rds' | grep -q .; then
+  echo "forbidden .rds artefact detected" >&2
+  exit 1
+fi
+
+sed "s/0000000000000000000000000000000000000000/${MODEL_COMMIT}/g" \
+  "${TMP_DIR}/manifest.json" > "${TMP_DIR}/manifest.pinned.json"
+mv "${TMP_DIR}/manifest.pinned.json" "${TMP_DIR}/manifest.json"
+
+TARGET_DIR="${DEST_ROOT}/address_parser/${SLOT}"
+mkdir -p "$TARGET_DIR"
+cp "${TMP_DIR}/address.crfsuite" "${TARGET_DIR}/address.crfsuite"
+cp "${TMP_DIR}/gazetteer.json" "${TARGET_DIR}/gazetteer.json"
+cp "${TMP_DIR}/manifest.json" "${TARGET_DIR}/manifest.json"
+
+echo "synced address_parser/${SLOT} at commit ${MODEL_COMMIT} (SHA-256 verified, 0 .rds)"

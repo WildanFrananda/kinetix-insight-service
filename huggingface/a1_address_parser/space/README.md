@@ -1,20 +1,23 @@
 ---
-title: Indonesian Address Parser (R + CRFSuite)
-emoji: 🇮🇩
+title: Indonesian Address Parser (CRFSuite)
+emoji: 📍
 colorFrom: blue
 colorTo: indigo
-sdk: docker
-app_port: 7860
+sdk: static
+app_file: index.html
+pinned: false
 license: odbl
 models:
 - WildanFrananda/indonesian-address-crf
 datasets:
 - WildanFrananda/indonesian-address-synthetic
-short_description: Pure-R CRFSuite parser for messy Indonesian addresses
+short_description: Client-side CRFSuite parser for messy Indonesian addresses
 ---
 
-# Indonesian Address Parser — Shiny for R Demo
+# Indonesian Address Parser — Static Demo
 
-Interactive pure-R Shiny Space demonstrating `WildanFrananda/indonesian-address-crf` (`crfsuite`) side-by-side against the gazetteer baseline on arbitrary Indonesian free-text addresses.
+Zero-backend, zero-Python interactive demo for [`WildanFrananda/indonesian-address-crf`](https://huggingface.co/WildanFrananda/indonesian-address-crf) trained in pure R (`crfsuite` 0.4.2).
 
-No `.rds` files are loaded; the Space fetches `address.crfsuite`, `gazetteer.json`, and `manifest.json` from a pinned Hugging Face commit SHA at container build time.
+- Runs exact linear-chain CRF Viterbi decoding and forward-backward marginal confidence in the browser (< 1 ms) using weights exported from commit `cbe8b510a9b54c5700c4f3bf1a75ff7d987e912f` (`address.crfsuite`, zero `.rds`).
+- Compares CRFSuite predictions side-by-side against the gazetteer + regex baseline on any Indonesian free-text address.
+- Never sleeps (static hosting).

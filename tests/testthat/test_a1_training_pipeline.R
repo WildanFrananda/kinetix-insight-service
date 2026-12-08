@@ -8,6 +8,11 @@ source(
   local = FALSE,
   encoding = "UTF-8"
 )
+source(
+  file.path(insight_repo_root, "training", "a1_address_parser", "export_crf_weights.R"),
+  local = FALSE,
+  encoding = "UTF-8"
+)
 
 testthat::test_that("decode_opl_text and parse_opl_tags decode Osmium OPL hex escapes cleanly", {
   raw_line <- paste0(
@@ -137,4 +142,16 @@ testthat::test_that("run_a1_training_pipeline exports non-rds artefacts and real
   testthat::expect_true(file.exists(file.path(export_dir, "model", "eval_report.json")))
   testthat::expect_true(file.exists(file.path(export_dir, "dataset", "source_metadata.json")))
   testthat::expect_equal(length(scan_forbidden_rds_files(export_dir)), 0L)
+
+  weights_path <- file.path(export_dir, "model", "crf_weights.json")
+  export_crf_weights_json(
+    file.path(export_dir, "model", "address.crfsuite"),
+    weights_path,
+    model_commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  )
+  testthat::expect_true(file.exists(weights_path))
+  exported <- jsonlite::fromJSON(weights_path, simplifyVector = FALSE)
+  testthat::expect_true(length(exported$labels) >= 2L)
+  testthat::expect_equal(length(exported$transitions), length(exported$labels))
+  testthat::expect_equal(exported$model_commit, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 })
