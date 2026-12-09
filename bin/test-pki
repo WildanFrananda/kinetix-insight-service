@@ -44,6 +44,9 @@ leaf identity ca kinetix-identity-service \
 leaf matching ca kinetix-matching-service \
   spiffe://kinetix.local/service/matching kinetix-matching-service localhost
 
+leaf catalog ca kinetix-catalog-service \
+  spiffe://kinetix.local/service/catalog kinetix-catalog-service localhost
+
 leaf impostor ca kinetix-identity-service \
   spiffe://kinetix.local/service/review kinetix-identity-service localhost
 

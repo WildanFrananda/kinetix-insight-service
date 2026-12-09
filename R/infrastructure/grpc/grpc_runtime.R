@@ -1,5 +1,7 @@
 insight_rpc_methods <- c(
   "/insight.v1.InsightService/ParseAddress",
+  "/insight.v1.InsightService/EstimateShippingWeight",
+  "/insight.v1.InsightService/SuggestCategory",
   "/grpc.health.v1.Health/Check",
   "/grpc.reflection.v1.ServerReflection/ServerReflectionInfo"
 )
@@ -37,9 +39,17 @@ build_reflection_index <- function() {
   by_symbol <- list(
     "insight.v1.InsightService" = insight_fd,
     "insight.v1.InsightService.ParseAddress" = insight_fd,
+    "insight.v1.InsightService.EstimateShippingWeight" = insight_fd,
+    "insight.v1.InsightService.SuggestCategory" = insight_fd,
     "insight.v1.ParseAddressRequest" = insight_fd,
     "insight.v1.ParseAddressResponse" = insight_fd,
     "insight.v1.ParsedAddress" = insight_fd,
+    "insight.v1.EstimateShippingWeightRequest" = insight_fd,
+    "insight.v1.EstimateShippingWeightResponse" = insight_fd,
+    "insight.v1.ShippingWeightEstimate" = insight_fd,
+    "insight.v1.SuggestCategoryRequest" = insight_fd,
+    "insight.v1.SuggestCategoryResponse" = insight_fd,
+    "insight.v1.CategoryCandidate" = insight_fd,
     "insight.v1.ScoringOutcome" = insight_fd,
     "insight.v1.UnscoredReason" = insight_fd,
     "grpc.health.v1.Health" = health_fd,
@@ -204,12 +214,91 @@ build_parse_address_proto <- function(result) {
   )
 }
 
+build_weight_estimate_proto <- function(result) {
+  est_msg <- if (!is.null(result$estimate)) {
+    e <- result$estimate
+    RProtoBuf::new(
+      RProtoBuf::P("insight.v1.ShippingWeightEstimate"),
+      lower_grams = as.integer(e$lower_grams),
+      median_grams = as.integer(e$median_grams),
+      upper_grams = as.integer(e$upper_grams)
+    )
+  } else {
+    NULL
+  }
+
+  if (is.null(est_msg)) {
+    return(
+      RProtoBuf::new(
+        RProtoBuf::P("insight.v1.EstimateShippingWeightResponse"),
+        outcome = result$outcome$code,
+        unscored_reason = result$unscored_reason$code,
+        model_id = result$model_id,
+        model_version = result$model_version,
+        confidence = result$confidence
+      )
+    )
+  }
+
+  return(
+    RProtoBuf::new(
+      RProtoBuf::P("insight.v1.EstimateShippingWeightResponse"),
+      outcome = result$outcome$code,
+      unscored_reason = result$unscored_reason$code,
+      model_id = result$model_id,
+      model_version = result$model_version,
+      estimate = est_msg,
+      confidence = result$confidence
+    )
+  )
+}
+
+build_category_suggest_proto <- function(result) {
+  cand_msgs <- lapply(
+    result$suggestions,
+    function(c_item) {
+      return(
+        RProtoBuf::new(
+          RProtoBuf::P("insight.v1.CategoryCandidate"),
+          category_slug = c_item$category_slug,
+          category_name = c_item$category_name,
+          probability = c_item$score
+        )
+      )
+    }
+  )
+
+  if (length(cand_msgs) == 0L) {
+    return(
+      RProtoBuf::new(
+        RProtoBuf::P("insight.v1.SuggestCategoryResponse"),
+        outcome = result$outcome$code,
+        unscored_reason = result$unscored_reason$code,
+        model_id = result$model_id,
+        model_version = result$model_version
+      )
+    )
+  }
+
+  return(
+    RProtoBuf::new(
+      RProtoBuf::P("insight.v1.SuggestCategoryResponse"),
+      outcome = result$outcome$code,
+      unscored_reason = result$unscored_reason$code,
+      model_id = result$model_id,
+      model_version = result$model_version,
+      suggestions = cand_msgs
+    )
+  )
+}
+
 start_insight_grpc_server <- function(
   config,
   scoring_service,
   metrics_registry,
   logger,
-  contracts_proto_dir
+  contracts_proto_dir,
+  product_service = new_product_scoring_service()
 ) {
   load_insight_protos(contracts_proto_dir)
   refl_index <- build_reflection_index()
@@ -240,6 +329,7 @@ start_insight_grpc_server <- function(
       port = rgrpc::grpc_server_port(server),
       config = config,
       scoring_service = scoring_service,
+      product_service = product_service,
       metrics_registry = metrics_registry,
       logger = logger,
       refl_index = refl_index,
@@ -337,6 +427,123 @@ poll_insight_grpc_once <- function(runtime, timeout_ms = 20L) {
         }
 
         proto_out <- build_parse_address_proto(res)
+        rgrpc::grpc_reply(ev, proto_out)
+        record_grpc_call(runtime$metrics_registry, ev$method, "OK")
+        next
+      }
+
+      if (identical(ev$method, "/insight.v1.InsightService/EstimateShippingWeight")) {
+        req_msg <- tryCatch(
+          rgrpc::grpc_decode(ev$request, "insight.v1.EstimateShippingWeightRequest"),
+          error = function(e) {
+            return(NULL)
+          }
+        )
+
+        if (is.null(req_msg)) {
+          reply_grpc_error(runtime, ev, "INVALID_ARGUMENT", "malformed EstimateShippingWeightRequest")
+          next
+        }
+
+        res <- score_shipping_weight(
+          runtime$product_service,
+          title = as.character(req_msg$title),
+          description = as.character(req_msg$description),
+          category_slug = as.character(req_msg$category_slug),
+          length_mm = as.integer(req_msg$length_mm),
+          width_mm = as.integer(req_msg$width_mm),
+          height_mm = as.integer(req_msg$height_mm)
+        )
+        record_prediction(
+          runtime$metrics_registry,
+          "shipping_weight",
+          res$outcome$name,
+          res$model_version
+        )
+
+        shadow_res <- shadow_score_weight(
+          runtime$product_service,
+          title = as.character(req_msg$title),
+          description = as.character(req_msg$description),
+          category_slug = as.character(req_msg$category_slug),
+          length_mm = as.integer(req_msg$length_mm),
+          width_mm = as.integer(req_msg$width_mm),
+          height_mm = as.integer(req_msg$height_mm)
+        )
+        if (!is.null(shadow_res)) {
+          log_event(
+            runtime$logger,
+            "info",
+            "evaluated shadow shipping weight model",
+            fields = list(
+              peer = caller,
+              shadow_outcome = shadow_res$outcome$name,
+              shadow_model_id = shadow_res$model_id,
+              shadow_model_version = shadow_res$model_version,
+              shadow_confidence = shadow_res$confidence
+            )
+          )
+        }
+
+        proto_out <- build_weight_estimate_proto(res)
+        rgrpc::grpc_reply(ev, proto_out)
+        record_grpc_call(runtime$metrics_registry, ev$method, "OK")
+        next
+      }
+
+      if (identical(ev$method, "/insight.v1.InsightService/SuggestCategory")) {
+        req_msg <- tryCatch(
+          rgrpc::grpc_decode(ev$request, "insight.v1.SuggestCategoryRequest"),
+          error = function(e) {
+            return(NULL)
+          }
+        )
+
+        if (is.null(req_msg)) {
+          reply_grpc_error(runtime, ev, "INVALID_ARGUMENT", "malformed SuggestCategoryRequest")
+          next
+        }
+
+        res <- score_category_suggest(
+          runtime$product_service,
+          title = as.character(req_msg$title),
+          description = as.character(req_msg$description),
+          length_mm = as.integer(req_msg$length_mm),
+          width_mm = as.integer(req_msg$width_mm),
+          height_mm = as.integer(req_msg$height_mm),
+          top_k = as.integer(req_msg$top_k)
+        )
+        record_prediction(
+          runtime$metrics_registry,
+          "category_suggest",
+          res$outcome$name,
+          res$model_version
+        )
+
+        shadow_res <- shadow_score_category(
+          runtime$product_service,
+          title = as.character(req_msg$title),
+          description = as.character(req_msg$description),
+          length_mm = as.integer(req_msg$length_mm),
+          width_mm = as.integer(req_msg$width_mm),
+          height_mm = as.integer(req_msg$height_mm),
+          top_k = as.integer(req_msg$top_k)
+        )
+        if (!is.null(shadow_res)) {
+          log_event(
+            runtime$logger,
+            "info",
+            "evaluated shadow category suggestion model",
+            fields = list(
+              peer = caller,
+              shadow_outcome = shadow_res$outcome$name,
+              shadow_model_id = shadow_res$model_id,
+              shadow_model_version = shadow_res$model_version
+            )
+          )
+        }
+
+        proto_out <- build_category_suggest_proto(res)
         rgrpc::grpc_reply(ev, proto_out)
         record_grpc_call(runtime$metrics_registry, ev$method, "OK")
         next

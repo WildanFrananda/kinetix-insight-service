@@ -12,6 +12,17 @@ run_service_main <- function() {
     shadow_model_port = shadow_slot
   )
 
+  weight_live_slot <- load_weight_model_slot(cfg$model_dir, "live")
+  weight_shadow_slot <- load_weight_model_slot(cfg$model_dir, "shadow")
+  cat_live_slot <- load_category_model_slot(cfg$model_dir, "live")
+  cat_shadow_slot <- load_category_model_slot(cfg$model_dir, "shadow")
+  product_service <- new_product_scoring_service(
+    weight_live_port = weight_live_slot,
+    weight_shadow_port = weight_shadow_slot,
+    cat_live_port = cat_live_slot,
+    cat_shadow_port = cat_shadow_slot
+  )
+
   metrics <- new_metrics_registry(
     service_name = "kinetix-insight-service",
     service_version = cfg$service_version,
@@ -23,7 +34,8 @@ run_service_main <- function() {
     scoring_service = scoring_service,
     metrics_registry = metrics,
     logger = logger,
-    contracts_proto_dir = cfg$contracts_proto_dir
+    contracts_proto_dir = cfg$contracts_proto_dir,
+    product_service = product_service
   )
 
   http_srv <- start_observability_server(
@@ -51,6 +63,8 @@ run_service_main <- function() {
       grpc_port = grpc_rt$port,
       http_port = cfg$http_port,
       live_model_ready = live_slot$is_ready(),
+      weight_model_ready = weight_live_slot$is_ready(),
+      category_model_ready = cat_live_slot$is_ready(),
       allowed_peers = allow_list_peers(cfg$allow_list)
     )
   )

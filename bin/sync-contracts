@@ -3,8 +3,8 @@ set -eu
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="https://github.com/WildanFrananda/kinetix-contracts.git"
-TAG="v1.9.0"
-COMMIT="4885702f6b5526a446ff0473723bb42f08391b4f"
+TAG="v1.10.0"
+COMMIT="1a6629ea88e27b65f13c60ec03367f6e52ce3be0"
 DEST="$HERE/.contracts"
 
 if [ -d "$DEST/.git" ]; then
