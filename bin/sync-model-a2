@@ -1,0 +1,75 @@
+#!/bin/sh
+set -eu
+
+DEST_ROOT="${1:-}"
+SLOT="${2:-live}"
+
+if [ -z "$DEST_ROOT" ]; then
+  echo "usage: $0 <model_dir_root> [live|shadow]" >&2
+  exit 1
+fi
+
+case "$SLOT" in
+  live|shadow) ;;
+  *)
+    echo "slot must be 'live' or 'shadow', got: $SLOT" >&2
+    exit 1
+    ;;
+esac
+
+MODEL_COMMIT="f959b09048b5869c577672ac30446099d56d20a7"
+BASE_URL="${INSIGHT_MODEL_SOURCE_BASE_URL:-https://huggingface.co/WildanFrananda/kinetix-shipping-weight-lgb/resolve/${MODEL_COMMIT}}"
+
+EXPECTED_Q10_SHA="ca75ec87a2927c1d0e82a52a4595e45b5eb3017eed3a9eeeb4115c897dd3eabc"
+EXPECTED_Q50_SHA="5044f228915174fba938718e852cdfe03aade2512fdab86fe53f5bd5886bb297"
+EXPECTED_Q90_SHA="2558312d6c78f8e1f35ba7f5ad6d6ef0902c3321dc5e37c9b24b4baf4d983e66"
+EXPECTED_MANIFEST_SHA="a1baafc5b23db93e91e86de242878114deab322b3a68b1d260dce16699252ed2"
+
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
+
+verify_sha() {
+  file="$1"
+  expected="$2"
+  actual="$(sha256_of "$file")"
+  if [ "$actual" != "$expected" ]; then
+    echo "checksum mismatch for $file: expected $expected, got $actual" >&2
+    exit 1
+  fi
+}
+
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/insight-sync-a2.XXXXXX")"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+curl --retry 5 --retry-delay 2 -fsSL "${BASE_URL}/weight_q10.txt" -o "${TMP_DIR}/weight_q10.txt"
+curl --retry 5 --retry-delay 2 -fsSL "${BASE_URL}/weight_q50.txt" -o "${TMP_DIR}/weight_q50.txt"
+curl --retry 5 --retry-delay 2 -fsSL "${BASE_URL}/weight_q90.txt" -o "${TMP_DIR}/weight_q90.txt"
+curl --retry 5 --retry-delay 2 -fsSL "${BASE_URL}/manifest.json" -o "${TMP_DIR}/manifest.json"
+
+verify_sha "${TMP_DIR}/weight_q10.txt" "$EXPECTED_Q10_SHA"
+verify_sha "${TMP_DIR}/weight_q50.txt" "$EXPECTED_Q50_SHA"
+verify_sha "${TMP_DIR}/weight_q90.txt" "$EXPECTED_Q90_SHA"
+verify_sha "${TMP_DIR}/manifest.json" "$EXPECTED_MANIFEST_SHA"
+
+if find "$TMP_DIR" -iname '*.rds' | grep -q .; then
+  echo "forbidden .rds artefact detected" >&2
+  exit 1
+fi
+
+sed "s/0000000000000000000000000000000000000000/${MODEL_COMMIT}/g" \
+  "${TMP_DIR}/manifest.json" > "${TMP_DIR}/manifest.pinned.json"
+mv "${TMP_DIR}/manifest.pinned.json" "${TMP_DIR}/manifest.json"
+
+TARGET_DIR="${DEST_ROOT}/shipping_weight/${SLOT}"
+mkdir -p "$TARGET_DIR"
+cp "${TMP_DIR}/weight_q10.txt" "${TARGET_DIR}/weight_q10.txt"
+cp "${TMP_DIR}/weight_q50.txt" "${TARGET_DIR}/weight_q50.txt"
+cp "${TMP_DIR}/weight_q90.txt" "${TARGET_DIR}/weight_q90.txt"
+cp "${TMP_DIR}/manifest.json" "${TARGET_DIR}/manifest.json"
+
+echo "synced shipping_weight/${SLOT} at commit ${MODEL_COMMIT} (SHA-256 verified, 0 .rds)"
