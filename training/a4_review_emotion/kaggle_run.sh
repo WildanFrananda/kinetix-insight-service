@@ -65,13 +65,27 @@ EOF
 cp "${EXPORT_DIR}/dataset/LICENSES/ATTRIBUTION.txt" "${EXPORT_DIR}/a4_glmnet_baseline/LICENSES/"
 cp "${EXPORT_DIR}/dataset/LICENSES/ATTRIBUTION.txt" "${EXPORT_DIR}/a4_indobert_model/LICENSES/"
 
-echo "[3/5] Downloading indobenchmark/indobert-base-p1 (MIT) config, vocab, and weights..."
+echo "[3/5] Downloading indobenchmark/indobert-base-p1 (MIT) config, vocab, and converting legacy 2020 weights to safetensors..."
 curl --retry 5 --retry-delay 2 -fsSL "${INDOBERT_BASE}/config.json" -o "${WORK_DIR}/indobert/config.json"
 curl --retry 5 --retry-delay 2 -fsSL "${INDOBERT_BASE}/vocab.txt" -o "${WORK_DIR}/indobert/vocab.txt"
-if [ ! -f "${WORK_DIR}/indobert/pytorch_model.bin" ]; then
+if [ ! -f "${WORK_DIR}/indobert/model.safetensors" ]; then
   curl --retry 5 --retry-delay 2 --speed-limit 20000 --speed-time 60 -fsSL "${INDOBERT_BASE}/pytorch_model.bin" -o "${WORK_DIR}/indobert/pytorch_model.bin"
+  sha256sum "${WORK_DIR}/indobert/pytorch_model.bin" > "${EXPORT_DIR}/a4_indobert_model/LICENSES/indobert_pytorch_model.bin.sha256"
+  python3 - "${WORK_DIR}/indobert/pytorch_model.bin" "${WORK_DIR}/indobert/model.safetensors" <<'PY'
+import sys
+import torch
+from safetensors.torch import save_file
+sd = torch.load(sys.argv[1], map_location="cpu", weights_only=False)
+clean = {
+    k: v.detach().cpu().contiguous().clone()
+    for k, v in sd.items()
+    if k.startswith(("embeddings.", "encoder.", "pooler.", "bert."))
+}
+save_file(clean, sys.argv[2])
+print(f"Converted {len(clean)} IndoBERT tensors to {sys.argv[2]}")
+PY
+  rm -f "${WORK_DIR}/indobert/pytorch_model.bin"
 fi
-sha256sum "${WORK_DIR}/indobert/pytorch_model.bin" > "${EXPORT_DIR}/a4_indobert_model/LICENSES/indobert_pytorch_model.bin.sha256"
 
 echo "[4/5] Training A4 baseline (TF-IDF + glmnet) and A4 stretch (Pure-R torch IndoBERT on GPU)..."
 Rscript -e 'library(cuda12.8); library(torch); cat("CUDA ready:", torch::cuda_is_available(), "devices:", torch::cuda_device_count(), "\n")'

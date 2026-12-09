@@ -388,7 +388,7 @@ predict_indobert_probs <- function(model, encoded, batch_size = 32L, device = "c
       )
       logits <- model(t_ids, t_msk, t_typ)
       probs <- torch::nnf_softmax(logits, dim = 2L)$to(device = "cpu")
-      out_chunks[[length(out_chunks) + 1L]] <- as.matrix(probs)
+      out_chunks[[length(out_chunks) + 1L]] <- torch::as_array(probs)
     }
   })
 
