@@ -94,6 +94,7 @@ check_one_type_per_file <- function() {
   for (path in type_files) {
     stem <- tools::file_path_sans_ext(basename(path))
     expected_ctor <- paste0("new_", stem)
+    expected_cls <- paste0(stem, "_class")
     env <- new.env(parent = baseenv())
     sys.source(path, envir = env)
     bindings <- ls(env, all.names = TRUE)
@@ -110,16 +111,23 @@ check_one_type_per_file <- function() {
         )
       )
     }
+
+    if (!(expected_cls %in% bindings) || !inherits(env[[expected_cls]], "S7_class")) {
+      problems <- c(
+        problems,
+        sprintf("%s must define S7 class '%s'", path, expected_cls)
+      )
+    }
   }
 
-  r_non_type_files <- list.files(
-    path = c("R/domain", "R/application", "R/infrastructure"),
+  r_all_files <- list.files(
+    path = c("R/types", "R/domain", "R/application", "R/infrastructure"),
     pattern = "\\.[Rr]$",
     recursive = TRUE,
     full.names = TRUE
   )
 
-  for (path in r_non_type_files) {
+  for (path in r_all_files) {
     parsed <- parse(file = path, keep.source = TRUE)
     pd <- utils::getParseData(parsed)
     cls_calls <- pd[pd$token == "SYMBOL_FUNCTION_CALL" & pd$text == "structure", , drop = FALSE]
@@ -127,7 +135,7 @@ check_one_type_per_file <- function() {
       for (i in seq_len(nrow(cls_calls))) {
         problems <- c(
           problems,
-          sprintf("%s:%d S3 type construction via structure() belongs in R/types", path, cls_calls$line1[[i]])
+          sprintf("%s:%d raw structure() is forbidden; use S7::new_class in R/types", path, cls_calls$line1[[i]])
         )
       }
     }

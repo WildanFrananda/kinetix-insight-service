@@ -121,36 +121,36 @@ first_non_empty_tag <- function(tags, keys) {
 
 format_real_osm_address <- function(parsed, style_idx) {
   pieces <- character(0)
-  if (nzchar(parsed$street)) {
-    pieces <- c(pieces, parsed$street)
+  if (nzchar(parsed@street)) {
+    pieces <- c(pieces, parsed@street)
   }
 
-  if (nzchar(parsed$number)) {
+  if (nzchar(parsed@number)) {
     if ((style_idx %% 3L) == 0L) {
-      pieces <- c(pieces, parsed$number)
+      pieces <- c(pieces, parsed@number)
     } else {
-      pieces <- c(pieces, paste("No.", parsed$number))
+      pieces <- c(pieces, paste("No.", parsed@number))
     }
   }
 
-  if (nzchar(parsed$village)) {
-    pieces <- c(pieces, parsed$village)
+  if (nzchar(parsed@village)) {
+    pieces <- c(pieces, parsed@village)
   }
 
-  if (nzchar(parsed$district)) {
-    pieces <- c(pieces, parsed$district)
+  if (nzchar(parsed@district)) {
+    pieces <- c(pieces, parsed@district)
   }
 
-  if (nzchar(parsed$city)) {
-    pieces <- c(pieces, parsed$city)
+  if (nzchar(parsed@city)) {
+    pieces <- c(pieces, parsed@city)
   }
 
-  if (nzchar(parsed$province)) {
-    pieces <- c(pieces, parsed$province)
+  if (nzchar(parsed@province)) {
+    pieces <- c(pieces, parsed@province)
   }
 
-  if (nzchar(parsed$postal_code)) {
-    pieces <- c(pieces, parsed$postal_code)
+  if (nzchar(parsed@postal_code)) {
+    pieces <- c(pieces, parsed@postal_code)
   }
 
   sep <- if ((style_idx %% 2L) == 0L) ", " else " "
@@ -244,7 +244,7 @@ exclude_heldout_streets <- function(all_streets, heldout_records) {
     return(sub("^(jalan|jln\\.?|jl\\.?|gang|gg\\.?)\\s+", "", lower))
   }
 
-  held_keys <- unique(vapply(heldout_records, function(r) normalize_key(r$gold$street), ""))
+  held_keys <- unique(vapply(heldout_records, function(r) normalize_key(r$gold@street), ""))
   held_keys <- held_keys[nzchar(held_keys)]
   if (length(held_keys) == 0L) {
     return(all_streets)

@@ -4,10 +4,10 @@ testthat::test_that("score_address returns explicit UNSCORED when model is unava
   )
 
   res_unready <- score_address(svc_unready, "jln mawar no 12 menteng jakpus")
-  testthat::expect_equal(res_unready$outcome$name, "UNSCORED")
-  testthat::expect_equal(res_unready$unscored_reason$name, "MODEL_UNAVAILABLE")
-  testthat::expect_equal(res_unready$model_id, "")
-  testthat::expect_null(res_unready$parsed)
+  testthat::expect_equal(res_unready@outcome@name, "UNSCORED")
+  testthat::expect_equal(res_unready@unscored_reason@name, "MODEL_UNAVAILABLE")
+  testthat::expect_equal(res_unready@model_id, "")
+  testthat::expect_null(res_unready@parsed)
 
   svc_ready <- new_address_scoring_service(
     live_model_port = new_ready_address_model_fake(),
@@ -18,17 +18,17 @@ testthat::test_that("score_address returns explicit UNSCORED when model is unava
   )
 
   res_empty <- score_address(svc_ready, "   \t  ")
-  testthat::expect_equal(res_empty$outcome$name, "UNSCORED")
-  testthat::expect_equal(res_empty$unscored_reason$name, "EMPTY_INPUT")
+  testthat::expect_equal(res_empty@outcome@name, "UNSCORED")
+  testthat::expect_equal(res_empty@unscored_reason@name, "EMPTY_INPUT")
 
   res_ok <- score_address(svc_ready, "jln mawar no 12 rt 3 rw 5 menteng jakpus")
-  testthat::expect_equal(res_ok$outcome$name, "SCORED")
-  testthat::expect_equal(res_ok$model_id, "indonesian-address-crf")
-  testthat::expect_equal(res_ok$model_version, "1.0.0")
-  testthat::expect_equal(res_ok$parsed$street, "Jl. Mawar")
+  testthat::expect_equal(res_ok@outcome@name, "SCORED")
+  testthat::expect_equal(res_ok@model_id, "indonesian-address-crf")
+  testthat::expect_equal(res_ok@model_version, "1.0.0")
+  testthat::expect_equal(res_ok@parsed@street, "Jl. Mawar")
 
   sh_ok <- shadow_score_address(svc_ready, "jln mawar no 12")
-  testthat::expect_equal(sh_ok$model_version, "1.1.0")
+  testthat::expect_equal(sh_ok@model_version, "1.1.0")
 })
 
 testthat::test_that("directory_model_store loads gazetteer and crfsuite models and rejects .rds", {
@@ -68,12 +68,12 @@ testthat::test_that("directory_model_store loads gazetteer and crfsuite models a
   gaz_slot <- load_address_model_slot(model_dir, "live")
   testthat::expect_true(gaz_slot$is_ready())
   gaz_out <- gaz_slot$parse_tokens(tokenize_address("jln mawar no 12 rt 3 rw 5 menteng jakpus 10310"))
-  testthat::expect_equal(gaz_out$parsed$street, "Jl. Mawar")
-  testthat::expect_equal(gaz_out$parsed$number, "12")
-  testthat::expect_equal(gaz_out$parsed$rt, "003")
-  testthat::expect_equal(gaz_out$parsed$rw, "005")
-  testthat::expect_equal(gaz_out$parsed$city, "Jakarta Pusat")
-  testthat::expect_equal(gaz_out$parsed$postal_code, "10310")
+  testthat::expect_equal(gaz_out$parsed@street, "Jl. Mawar")
+  testthat::expect_equal(gaz_out$parsed@number, "12")
+  testthat::expect_equal(gaz_out$parsed@rt, "003")
+  testthat::expect_equal(gaz_out$parsed@rw, "005")
+  testthat::expect_equal(gaz_out$parsed@city, "Jakarta Pusat")
+  testthat::expect_equal(gaz_out$parsed@postal_code, "10310")
 
   train_tokens <- c("jln", "mawar", "no", "12", "menteng", "jakpus")
   train_labels <- c("B-STREET", "I-STREET", "O", "B-NUMBER", "B-VILLAGE", "B-CITY")
@@ -107,9 +107,9 @@ testthat::test_that("directory_model_store loads gazetteer and crfsuite models a
   crf_slot <- load_address_model_slot(model_dir, "shadow")
   testthat::expect_true(crf_slot$is_ready())
   crf_out <- crf_slot$parse_tokens(train_tokens)
-  testthat::expect_equal(crf_out$parsed$street, "Jl. Mawar")
-  testthat::expect_equal(crf_out$parsed$number, "12")
-  testthat::expect_equal(crf_out$parsed$village, "Menteng")
-  testthat::expect_equal(crf_out$parsed$city, "Jakarta Pusat")
+  testthat::expect_equal(crf_out$parsed@street, "Jl. Mawar")
+  testthat::expect_equal(crf_out$parsed@number, "12")
+  testthat::expect_equal(crf_out$parsed@village, "Menteng")
+  testthat::expect_equal(crf_out$parsed@city, "Jakarta Pusat")
   testthat::expect_true(is.finite(crf_out$confidence) && crf_out$confidence > 0.0)
 })

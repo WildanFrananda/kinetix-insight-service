@@ -79,14 +79,14 @@ write_abo_parquet <- function(df, out_dir, name) {
 weight_metrics_to_list <- function(m) {
   return(
     list(
-      sample_count = m$sample_count,
-      pinball_q10 = round(m$pinball_q10, 4L),
-      pinball_q50 = round(m$pinball_q50, 4L),
-      pinball_q90 = round(m$pinball_q90, 4L),
-      mean_pinball_loss = round(m$mean_pinball_loss, 4L),
-      mae_log1p = round(m$mae_log1p, 4L),
-      median_ape = round(m$median_ape, 4L),
-      coverage_80 = round(m$coverage_80, 4L)
+      sample_count = m@sample_count,
+      pinball_q10 = round(m@pinball_q10, 4L),
+      pinball_q50 = round(m@pinball_q50, 4L),
+      pinball_q90 = round(m@pinball_q90, 4L),
+      mean_pinball_loss = round(m@mean_pinball_loss, 4L),
+      mae_log1p = round(m@mae_log1p, 4L),
+      median_ape = round(m@median_ape, 4L),
+      coverage_80 = round(m@coverage_80, 4L)
     )
   )
 }
@@ -94,12 +94,12 @@ weight_metrics_to_list <- function(m) {
 category_metrics_to_list <- function(m) {
   return(
     list(
-      sample_count = m$sample_count,
-      accuracy_top1 = round(m$accuracy_top1, 4L),
-      accuracy_top3 = round(m$accuracy_top3, 4L),
-      macro_f1 = round(m$macro_f1, 4L),
+      sample_count = m@sample_count,
+      accuracy_top1 = round(m@accuracy_top1, 4L),
+      accuracy_top3 = round(m@accuracy_top3, 4L),
+      macro_f1 = round(m@macro_f1, 4L),
       per_class = lapply(
-        m$per_class,
+        m@per_class,
         function(pc) {
           return(
             list(

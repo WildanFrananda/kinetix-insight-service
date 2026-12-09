@@ -50,9 +50,9 @@ passes_a2_promotion_gate <- function(model_metrics, baseline_metrics) {
   }
 
   return(
-    (model_metrics$mean_pinball_loss < baseline_metrics$mean_pinball_loss) &&
-      (model_metrics$mae_log1p < baseline_metrics$mae_log1p) &&
-      (model_metrics$coverage_80 >= 0.65)
+    (model_metrics@mean_pinball_loss < baseline_metrics@mean_pinball_loss) &&
+      (model_metrics@mae_log1p < baseline_metrics@mae_log1p) &&
+      (model_metrics@coverage_80 >= 0.65)
   )
 }
 
@@ -121,7 +121,7 @@ passes_a3_promotion_gate <- function(model_metrics, baseline_metrics) {
   }
 
   return(
-    (model_metrics$macro_f1 > baseline_metrics$macro_f1) &&
-      (model_metrics$accuracy_top1 > baseline_metrics$accuracy_top1)
+    (model_metrics@macro_f1 > baseline_metrics@macro_f1) &&
+      (model_metrics@accuracy_top1 > baseline_metrics@accuracy_top1)
   )
 }

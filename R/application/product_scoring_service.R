@@ -99,10 +99,10 @@ evaluate_weight_slot <- function(
     new_weight_estimate_result(
       outcome = new_scoring_outcome("SCORED"),
       unscored_reason = new_unscored_reason("UNSPECIFIED"),
-      model_id = desc$model_id,
-      model_version = desc$model_version,
+      model_id = desc@model_id,
+      model_version = desc@model_version,
       estimate = est,
-      confidence = est$confidence
+      confidence = est@confidence
     )
   )
 }
@@ -200,8 +200,8 @@ evaluate_category_slot <- function(
     new_category_suggest_result(
       outcome = new_scoring_outcome("SCORED"),
       unscored_reason = new_unscored_reason("UNSPECIFIED"),
-      model_id = desc$model_id,
-      model_version = desc$model_version,
+      model_id = desc@model_id,
+      model_version = desc@model_version,
       suggestions = cands
     )
   )

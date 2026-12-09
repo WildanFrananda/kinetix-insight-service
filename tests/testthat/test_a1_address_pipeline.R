@@ -117,8 +117,8 @@ testthat::test_that("evaluate_address_predictions and promotion gate compare mod
   good_m <- evaluate_address_predictions(gold, good_pred)
   weak_m <- evaluate_address_predictions(gold, weak_pred)
 
-  testthat::expect_equal(good_m$macro_f1, 1.0)
-  testthat::expect_equal(good_m$exact_match_share, 1.0)
+  testthat::expect_equal(good_m@macro_f1, 1.0)
+  testthat::expect_equal(good_m@exact_match_share, 1.0)
   testthat::expect_true(passes_a1_promotion_gate(good_m, weak_m))
   testthat::expect_false(passes_a1_promotion_gate(weak_m, good_m))
 })
@@ -202,5 +202,5 @@ testthat::test_that("end-to-end fixture CRF trains without .rds and serves via s
   gold_addrs <- lapply(eval_recs, function(rec) rec$gold)
   metrics <- evaluate_address_predictions(gold_addrs, crf_preds)
 
-  testthat::expect_gt(metrics$macro_f1, 0.85)
+  testthat::expect_gt(metrics@macro_f1, 0.85)
 })

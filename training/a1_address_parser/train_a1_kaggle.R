@@ -23,7 +23,7 @@ records_to_export_frame <- function(records, split_name) {
   }
 
   extract_field <- function(fn) {
-    return(vapply(records, function(r) as.character(r$gold[[fn]]), ""))
+    return(vapply(records, function(r) as.character(get_parsed_address_field(r$gold, fn)), ""))
   }
 
   to_json_vec <- function(slot) {
@@ -136,11 +136,11 @@ predict_gazetteer_records <- function(records, prepared_gazetteer) {
 metrics_to_report_list <- function(metrics) {
   return(
     list(
-      sample_count = metrics$sample_count,
-      macro_f1 = round(metrics$macro_f1, 4L),
-      exact_match_share = round(metrics$exact_match_share, 4L),
+      sample_count = metrics@sample_count,
+      macro_f1 = round(metrics@macro_f1, 4L),
+      exact_match_share = round(metrics@exact_match_share, 4L),
       fields = lapply(
-        metrics$field_metrics,
+        metrics@field_metrics,
         function(fm) {
           return(
             list(

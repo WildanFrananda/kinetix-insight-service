@@ -33,6 +33,23 @@ normalize_eval_field <- function(value, field_name) {
   return(trimws(gsub("[.,]+$", "", s)))
 }
 
+get_parsed_address_field <- function(addr, field_name) {
+  return(
+    switch(field_name,
+      street = addr@street,
+      number = addr@number,
+      rt = addr@rt,
+      rw = addr@rw,
+      village = addr@village,
+      district = addr@district,
+      city = addr@city,
+      province = addr@province,
+      postal_code = addr@postal_code,
+      stop(sprintf("unknown parsed_address field: %s", field_name))
+    )
+  )
+}
+
 evaluate_address_predictions <- function(gold_addresses, pred_addresses) {
   n <- length(gold_addresses)
   if (n != length(pred_addresses) || n == 0L) {
@@ -60,8 +77,8 @@ evaluate_address_predictions <- function(gold_addresses, pred_addresses) {
     fn_cnt <- 0L
 
     for (i in seq_len(n)) {
-      g_val <- normalize_eval_field(gold_addresses[[i]][[fn]], fn)
-      p_val <- normalize_eval_field(pred_addresses[[i]][[fn]], fn)
+      g_val <- normalize_eval_field(get_parsed_address_field(gold_addresses[[i]], fn), fn)
+      p_val <- normalize_eval_field(get_parsed_address_field(pred_addresses[[i]], fn), fn)
 
       if (nzchar(g_val) && nzchar(p_val)) {
         if (identical(g_val, p_val)) {
@@ -101,8 +118,8 @@ evaluate_address_predictions <- function(gold_addresses, pred_addresses) {
   for (i in seq_len(n)) {
     all_ok <- TRUE
     for (fn in field_names) {
-      g_val <- normalize_eval_field(gold_addresses[[i]][[fn]], fn)
-      p_val <- normalize_eval_field(pred_addresses[[i]][[fn]], fn)
+      g_val <- normalize_eval_field(get_parsed_address_field(gold_addresses[[i]], fn), fn)
+      p_val <- normalize_eval_field(get_parsed_address_field(pred_addresses[[i]], fn), fn)
       if (!identical(g_val, p_val)) {
         all_ok <- FALSE
         break
@@ -132,7 +149,7 @@ passes_a1_promotion_gate <- function(crf_metrics, baseline_metrics) {
   }
 
   return(
-    (crf_metrics$macro_f1 > baseline_metrics$macro_f1) &&
-      (crf_metrics$exact_match_share > baseline_metrics$exact_match_share)
+    (crf_metrics@macro_f1 > baseline_metrics@macro_f1) &&
+      (crf_metrics@exact_match_share > baseline_metrics@exact_match_share)
   )
 }

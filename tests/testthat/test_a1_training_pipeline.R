@@ -52,9 +52,9 @@ testthat::test_that("OSM OPL extractors exclude held-out test streets from train
 
   real_osm <- extract_osm_addresses_opl(addr_lines, max_records = 100L)
   testthat::expect_equal(length(real_osm), 1L)
-  testthat::expect_equal(real_osm[[1L]]$gold$street, "Jl. Sudirman")
-  testthat::expect_equal(real_osm[[1L]]$gold$number, "10")
-  testthat::expect_equal(real_osm[[1L]]$gold$postal_code, "10220")
+  testthat::expect_equal(real_osm[[1L]]$gold@street, "Jl. Sudirman")
+  testthat::expect_equal(real_osm[[1L]]$gold@number, "10")
+  testthat::expect_equal(real_osm[[1L]]$gold@postal_code, "10220")
 
   leak_free <- exclude_heldout_streets(streets, real_osm)
   testthat::expect_equal(leak_free, c("Gang Melati", "Jalan Mawar"))

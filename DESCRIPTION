@@ -15,8 +15,10 @@ Imports:
     lightgbm,
     Matrix,
     rgrpc,
-    RProtoBuf
+    RProtoBuf,
+    S7
 Suggests:
+    glmnet,
     lintr,
     renv,
     styler,

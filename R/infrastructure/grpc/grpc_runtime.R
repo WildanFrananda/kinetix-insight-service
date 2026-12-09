@@ -170,19 +170,19 @@ handle_reflection_message <- function(stream_req, raw_bytes, refl_index) {
 }
 
 build_parse_address_proto <- function(result) {
-  parsed_msg <- if (!is.null(result$parsed)) {
-    p <- result$parsed
+  parsed_msg <- if (!is.null(result@parsed)) {
+    p <- result@parsed
     RProtoBuf::new(
       RProtoBuf::P("insight.v1.ParsedAddress"),
-      street = p$street,
-      number = p$number,
-      rt = p$rt,
-      rw = p$rw,
-      village = p$village,
-      district = p$district,
-      city = p$city,
-      province = p$province,
-      postal_code = p$postal_code
+      street = p@street,
+      number = p@number,
+      rt = p@rt,
+      rw = p@rw,
+      village = p@village,
+      district = p@district,
+      city = p@city,
+      province = p@province,
+      postal_code = p@postal_code
     )
   } else {
     NULL
@@ -192,11 +192,11 @@ build_parse_address_proto <- function(result) {
     return(
       RProtoBuf::new(
         RProtoBuf::P("insight.v1.ParseAddressResponse"),
-        outcome = result$outcome$code,
-        unscored_reason = result$unscored_reason$code,
-        model_id = result$model_id,
-        model_version = result$model_version,
-        confidence = result$confidence
+        outcome = result@outcome@code,
+        unscored_reason = result@unscored_reason@code,
+        model_id = result@model_id,
+        model_version = result@model_version,
+        confidence = result@confidence
       )
     )
   }
@@ -204,24 +204,24 @@ build_parse_address_proto <- function(result) {
   return(
     RProtoBuf::new(
       RProtoBuf::P("insight.v1.ParseAddressResponse"),
-      outcome = result$outcome$code,
-      unscored_reason = result$unscored_reason$code,
-      model_id = result$model_id,
-      model_version = result$model_version,
+      outcome = result@outcome@code,
+      unscored_reason = result@unscored_reason@code,
+      model_id = result@model_id,
+      model_version = result@model_version,
       parsed = parsed_msg,
-      confidence = result$confidence
+      confidence = result@confidence
     )
   )
 }
 
 build_weight_estimate_proto <- function(result) {
-  est_msg <- if (!is.null(result$estimate)) {
-    e <- result$estimate
+  est_msg <- if (!is.null(result@estimate)) {
+    e <- result@estimate
     RProtoBuf::new(
       RProtoBuf::P("insight.v1.ShippingWeightEstimate"),
-      lower_grams = as.integer(e$lower_grams),
-      median_grams = as.integer(e$median_grams),
-      upper_grams = as.integer(e$upper_grams)
+      lower_grams = as.integer(e@lower_grams),
+      median_grams = as.integer(e@median_grams),
+      upper_grams = as.integer(e@upper_grams)
     )
   } else {
     NULL
@@ -231,11 +231,11 @@ build_weight_estimate_proto <- function(result) {
     return(
       RProtoBuf::new(
         RProtoBuf::P("insight.v1.EstimateShippingWeightResponse"),
-        outcome = result$outcome$code,
-        unscored_reason = result$unscored_reason$code,
-        model_id = result$model_id,
-        model_version = result$model_version,
-        confidence = result$confidence
+        outcome = result@outcome@code,
+        unscored_reason = result@unscored_reason@code,
+        model_id = result@model_id,
+        model_version = result@model_version,
+        confidence = result@confidence
       )
     )
   }
@@ -243,26 +243,26 @@ build_weight_estimate_proto <- function(result) {
   return(
     RProtoBuf::new(
       RProtoBuf::P("insight.v1.EstimateShippingWeightResponse"),
-      outcome = result$outcome$code,
-      unscored_reason = result$unscored_reason$code,
-      model_id = result$model_id,
-      model_version = result$model_version,
+      outcome = result@outcome@code,
+      unscored_reason = result@unscored_reason@code,
+      model_id = result@model_id,
+      model_version = result@model_version,
       estimate = est_msg,
-      confidence = result$confidence
+      confidence = result@confidence
     )
   )
 }
 
 build_category_suggest_proto <- function(result) {
   cand_msgs <- lapply(
-    result$suggestions,
+    result@suggestions,
     function(c_item) {
       return(
         RProtoBuf::new(
           RProtoBuf::P("insight.v1.CategoryCandidate"),
-          category_slug = c_item$category_slug,
-          category_name = c_item$category_name,
-          probability = c_item$score
+          category_slug = c_item@category_slug,
+          category_name = c_item@category_name,
+          probability = c_item@score
         )
       )
     }
@@ -272,10 +272,10 @@ build_category_suggest_proto <- function(result) {
     return(
       RProtoBuf::new(
         RProtoBuf::P("insight.v1.SuggestCategoryResponse"),
-        outcome = result$outcome$code,
-        unscored_reason = result$unscored_reason$code,
-        model_id = result$model_id,
-        model_version = result$model_version
+        outcome = result@outcome@code,
+        unscored_reason = result@unscored_reason@code,
+        model_id = result@model_id,
+        model_version = result@model_version
       )
     )
   }
@@ -283,10 +283,10 @@ build_category_suggest_proto <- function(result) {
   return(
     RProtoBuf::new(
       RProtoBuf::P("insight.v1.SuggestCategoryResponse"),
-      outcome = result$outcome$code,
-      unscored_reason = result$unscored_reason$code,
-      model_id = result$model_id,
-      model_version = result$model_version,
+      outcome = result@outcome@code,
+      unscored_reason = result@unscored_reason@code,
+      model_id = result@model_id,
+      model_version = result@model_version,
       suggestions = cand_msgs
     )
   )
@@ -304,13 +304,13 @@ start_insight_grpc_server <- function(
   refl_index <- build_reflection_index()
 
   tls_creds <- rgrpc::grpc_tls(
-    ca_file = file.path(config$pki_dir, "ca.pem"),
-    cert_file = file.path(config$pki_dir, "tls.crt"),
-    key_file = file.path(config$pki_dir, "tls.key"),
+    ca_file = file.path(config@pki_dir, "ca.pem"),
+    cert_file = file.path(config@pki_dir, "tls.crt"),
+    key_file = file.path(config@pki_dir, "tls.key"),
     require_client_cert = TRUE
   )
 
-  bind_addr <- sprintf("%s:%d", config$grpc_host, config$grpc_port)
+  bind_addr <- sprintf("%s:%d", config@grpc_host, config@grpc_port)
   server <- rgrpc::grpc_server(
     address = bind_addr,
     credentials = tls_creds,
@@ -361,7 +361,7 @@ poll_insight_grpc_once <- function(runtime, timeout_ms = 20L) {
     ev_key <- sprintf("%.0f", as.numeric(ev$id))
 
     if (identical(ev$type, "request")) {
-      caller <- extract_spiffe_service(ev$peer_identity, runtime$config$trust_domains)
+      caller <- extract_spiffe_service(ev$peer_identity, runtime$config@trust_domains)
       if (!nzchar(caller)) {
         log_event(
           runtime$logger,
@@ -373,7 +373,7 @@ poll_insight_grpc_once <- function(runtime, timeout_ms = 20L) {
         next
       }
 
-      if (!caller_permits(runtime$config$allow_list, caller, ev$method)) {
+      if (!caller_permits(runtime$config@allow_list, caller, ev$method)) {
         log_event(
           runtime$logger,
           "warn",
@@ -406,8 +406,8 @@ poll_insight_grpc_once <- function(runtime, timeout_ms = 20L) {
         record_prediction(
           runtime$metrics_registry,
           "address_parser",
-          res$outcome$name,
-          res$model_version
+          res@outcome@name,
+          res@model_version
         )
 
         shadow_res <- shadow_score_address(runtime$scoring_service, as.character(req_msg$raw_address))
@@ -418,10 +418,10 @@ poll_insight_grpc_once <- function(runtime, timeout_ms = 20L) {
             "evaluated shadow address parser model",
             fields = list(
               peer = caller,
-              shadow_outcome = shadow_res$outcome$name,
-              shadow_model_id = shadow_res$model_id,
-              shadow_model_version = shadow_res$model_version,
-              shadow_confidence = shadow_res$confidence
+              shadow_outcome = shadow_res@outcome@name,
+              shadow_model_id = shadow_res@model_id,
+              shadow_model_version = shadow_res@model_version,
+              shadow_confidence = shadow_res@confidence
             )
           )
         }
@@ -457,8 +457,8 @@ poll_insight_grpc_once <- function(runtime, timeout_ms = 20L) {
         record_prediction(
           runtime$metrics_registry,
           "shipping_weight",
-          res$outcome$name,
-          res$model_version
+          res@outcome@name,
+          res@model_version
         )
 
         shadow_res <- shadow_score_weight(
@@ -477,10 +477,10 @@ poll_insight_grpc_once <- function(runtime, timeout_ms = 20L) {
             "evaluated shadow shipping weight model",
             fields = list(
               peer = caller,
-              shadow_outcome = shadow_res$outcome$name,
-              shadow_model_id = shadow_res$model_id,
-              shadow_model_version = shadow_res$model_version,
-              shadow_confidence = shadow_res$confidence
+              shadow_outcome = shadow_res@outcome@name,
+              shadow_model_id = shadow_res@model_id,
+              shadow_model_version = shadow_res@model_version,
+              shadow_confidence = shadow_res@confidence
             )
           )
         }
@@ -516,8 +516,8 @@ poll_insight_grpc_once <- function(runtime, timeout_ms = 20L) {
         record_prediction(
           runtime$metrics_registry,
           "category_suggest",
-          res$outcome$name,
-          res$model_version
+          res@outcome@name,
+          res@model_version
         )
 
         shadow_res <- shadow_score_category(
@@ -536,9 +536,9 @@ poll_insight_grpc_once <- function(runtime, timeout_ms = 20L) {
             "evaluated shadow category suggestion model",
             fields = list(
               peer = caller,
-              shadow_outcome = shadow_res$outcome$name,
-              shadow_model_id = shadow_res$model_id,
-              shadow_model_version = shadow_res$model_version
+              shadow_outcome = shadow_res@outcome@name,
+              shadow_model_id = shadow_res@model_id,
+              shadow_model_version = shadow_res@model_version
             )
           )
         }

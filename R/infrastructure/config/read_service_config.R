@@ -97,8 +97,8 @@ read_service_config <- function(env = Sys.getenv()) {
     new_allow_list(list(), "missing callers")
   }
 
-  if (nzchar(values$KINETIX_GRPC_ALLOWED_CALLERS) && !allow_list$ok) {
-    errors <- c(errors, allow_list$errors)
+  if (nzchar(values$KINETIX_GRPC_ALLOWED_CALLERS) && !allow_list@ok) {
+    errors <- c(errors, allow_list@errors)
   }
 
   if (nzchar(values$KINETIX_PKI_DIR)) {
@@ -157,9 +157,9 @@ read_service_config <- function(env = Sys.getenv()) {
 
 require_service_config <- function(env = Sys.getenv()) {
   res <- read_service_config(env)
-  if (!res$ok) {
-    stop(paste(c("service configuration invalid:", res$errors), collapse = "\n"), call. = FALSE)
+  if (!res@ok) {
+    stop(paste(c("service configuration invalid:", res@errors), collapse = "\n"), call. = FALSE)
   }
 
-  return(res$config)
+  return(res@config)
 }
