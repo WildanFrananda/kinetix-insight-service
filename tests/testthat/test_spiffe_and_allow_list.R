@@ -20,13 +20,13 @@ testthat::test_that("extract_spiffe_service reads URI SAN in trusted domain and 
 
 testthat::test_that("parse_allow_list enforces explicit method or service scopes per caller", {
   empty_res <- parse_allow_list("   ")
-  testthat::expect_false(empty_res$ok)
+  testthat::expect_false(empty_res@ok)
 
   bare_res <- parse_allow_list("identity")
-  testthat::expect_false(bare_res$ok)
+  testthat::expect_false(bare_res@ok)
 
   missing_scope <- parse_allow_list("identity@")
-  testthat::expect_false(missing_scope$ok)
+  testthat::expect_false(missing_scope@ok)
 
   valid <- parse_allow_list(
     paste(
@@ -35,7 +35,7 @@ testthat::test_that("parse_allow_list enforces explicit method or service scopes
       sep = ","
     )
   )
-  testthat::expect_true(valid$ok)
+  testthat::expect_true(valid@ok)
   testthat::expect_equal(allow_list_peers(valid), c("identity", "matching"))
 
   testthat::expect_true(

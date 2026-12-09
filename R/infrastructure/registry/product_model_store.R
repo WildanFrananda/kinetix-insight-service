@@ -56,8 +56,8 @@ load_weight_model_slot <- function(model_dir, alias_name = "live") {
     commit_sha = as.character(manifest$commit_sha)
   )
 
-  if (!identical(desc$format, "lightgbm_text")) {
-    stop(sprintf("unsupported shipping_weight model format: %s", desc$format), call. = FALSE)
+  if (!identical(desc@format, "lightgbm_text")) {
+    stop(sprintf("unsupported shipping_weight model format: %s", desc@format), call. = FALSE)
   }
 
   q10_path <- file.path(slot_dir, as.character(manifest$model_files$q10))
@@ -135,8 +135,8 @@ load_category_model_slot <- function(model_dir, alias_name = "live") {
     commit_sha = as.character(manifest$commit_sha)
   )
 
-  if (!identical(desc$format, "lightgbm_text")) {
-    stop(sprintf("unsupported category_suggest model format: %s", desc$format), call. = FALSE)
+  if (!identical(desc@format, "lightgbm_text")) {
+    stop(sprintf("unsupported category_suggest model format: %s", desc@format), call. = FALSE)
   }
 
   model_path <- file.path(slot_dir, as.character(manifest$model_file))

@@ -58,7 +58,7 @@ load_address_model_slot <- function(model_dir, alias_name = "live") {
   }
   gazetteer <- prepare_gazetteer_sets(raw_gazetteer)
 
-  if (identical(desc$format, "gazetteer")) {
+  if (identical(desc@format, "gazetteer")) {
     return(
       list(
         is_ready = function() {
@@ -74,7 +74,7 @@ load_address_model_slot <- function(model_dir, alias_name = "live") {
     )
   }
 
-  if (identical(desc$format, "crfsuite")) {
+  if (identical(desc@format, "crfsuite")) {
     crf_file <- file.path(slot_dir, as.character(manifest$model_file))
     if (!file.exists(crf_file) || grepl("\\.rds$", crf_file, ignore.case = TRUE)) {
       stop(sprintf("invalid or missing crfsuite model file: %s", crf_file), call. = FALSE)
@@ -111,5 +111,5 @@ load_address_model_slot <- function(model_dir, alias_name = "live") {
     )
   }
 
-  stop(sprintf("unsupported address_parser model format: %s", desc$format), call. = FALSE)
+  stop(sprintf("unsupported address_parser model format: %s", desc@format), call. = FALSE)
 }

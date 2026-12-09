@@ -24,7 +24,7 @@ WORKDIR /src
 COPY DESCRIPTION renv.lock ./
 
 RUN mkdir -p /opt/insight-r-lib \
- && MAKEFLAGS="-j$(nproc)" R -q -e 'options(repos = c(CRAN = "https://cloud.r-project.org"), timeout = 600, download.file.method = "curl", download.file.extra = "--retry 5 --retry-delay 2 --retry-all-errors -fsSL"); install.packages("renv"); renv::restore(project = "/src", library = "/opt/insight-r-lib", packages = c("rgrpc", "RProtoBuf", "httpuv", "later", "jsonlite", "crfsuite", "lightgbm"), prompt = FALSE); .libPaths(c("/opt/insight-r-lib", .libPaths())); stopifnot(rgrpc::grpc_available(), requireNamespace("crfsuite", quietly = TRUE), requireNamespace("lightgbm", quietly = TRUE))'
+ && MAKEFLAGS="-j$(nproc)" R -q -e 'options(repos = c(CRAN = "https://cloud.r-project.org"), timeout = 600, download.file.method = "curl", download.file.extra = "--retry 5 --retry-delay 2 --retry-all-errors -fsSL"); install.packages("renv"); renv::restore(project = "/src", library = "/opt/insight-r-lib", packages = c("rgrpc", "RProtoBuf", "httpuv", "later", "jsonlite", "crfsuite", "lightgbm", "S7"), prompt = FALSE); .libPaths(c("/opt/insight-r-lib", .libPaths())); stopifnot(rgrpc::grpc_available(), requireNamespace("crfsuite", quietly = TRUE), requireNamespace("lightgbm", quietly = TRUE), requireNamespace("S7", quietly = TRUE))'
 
 COPY bin/sync-contracts ./bin/sync-contracts
 

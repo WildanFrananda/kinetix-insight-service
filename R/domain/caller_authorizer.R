@@ -54,7 +54,7 @@ parse_allow_list <- function(raw_value) {
 }
 
 caller_permits <- function(allow_list, peer, full_method) {
-  if (!inherits(allow_list, "allow_list") || !isTRUE(allow_list$ok)) {
+  if (!inherits(allow_list, "allow_list") || !isTRUE(allow_list@ok)) {
     return(FALSE)
   }
 
@@ -66,7 +66,7 @@ caller_permits <- function(allow_list, peer, full_method) {
     return(FALSE)
   }
 
-  granted <- allow_list$scopes[[peer]]
+  granted <- allow_list@scopes[[peer]]
   if (is.null(granted)) {
     return(FALSE)
   }
@@ -87,7 +87,7 @@ allow_list_peers <- function(allow_list) {
     return(character(0))
   }
 
-  nms <- names(allow_list$scopes)
+  nms <- names(allow_list@scopes)
   if (is.null(nms)) {
     return(character(0))
   }

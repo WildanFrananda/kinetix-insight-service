@@ -39,8 +39,8 @@ evaluate_address_slot <- function(model_port, raw_address) {
     new_address_parse_result(
       outcome = new_scoring_outcome("SCORED"),
       unscored_reason = new_unscored_reason("UNSPECIFIED"),
-      model_id = desc$model_id,
-      model_version = desc$model_version,
+      model_id = desc@model_id,
+      model_version = desc@model_version,
       parsed = prediction$parsed,
       confidence = prediction$confidence
     )
