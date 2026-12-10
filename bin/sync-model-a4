@@ -1,0 +1,104 @@
+#!/bin/sh
+set -eu
+
+DEST_ROOT="${1:-}"
+SLOT="${2:-live}"
+VARIANT="${3:-glmnet}"
+
+if [ -z "$DEST_ROOT" ]; then
+  echo "usage: $0 <model_dir_root> [live|shadow] [glmnet|indobert]" >&2
+  exit 1
+fi
+
+case "$SLOT" in
+  live|shadow) ;;
+  *)
+    echo "slot must be 'live' or 'shadow', got: $SLOT" >&2
+    exit 1
+    ;;
+esac
+
+case "$VARIANT" in
+  glmnet|indobert) ;;
+  *)
+    echo "variant must be 'glmnet' or 'indobert', got: $VARIANT" >&2
+    exit 1
+    ;;
+esac
+
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
+
+verify_sha() {
+  file="$1"
+  expected="$2"
+  actual="$(sha256_of "$file")"
+  if [ "$actual" != "$expected" ]; then
+    echo "checksum mismatch for $file: expected $expected, got $actual" >&2
+    exit 1
+  fi
+}
+
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/insight-sync-a4.XXXXXX")"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+TARGET_DIR="${DEST_ROOT}/review_emotion/${SLOT}"
+mkdir -p "$TARGET_DIR"
+
+if [ "$VARIANT" = "glmnet" ]; then
+  MODEL_COMMIT="dd3e89a452841c3bdae0bfb52b4cfd8fbaac93d2"
+  BASE_URL="${INSIGHT_MODEL_SOURCE_BASE_URL:-https://huggingface.co/WildanFrananda/indonesian-review-emotion-glmnet/resolve/${MODEL_COMMIT}}"
+
+  EXPECTED_MODEL_SHA="6668b317745610d7ba7721a3094abf5846db40bb48f7adcbfafa16ec088066b5"
+  EXPECTED_MANIFEST_SHA="344e46d2611c92799d67c8ba3b2a6fc99e43ea462f717d2242a22eb5142ee579"
+
+  curl --retry 5 --retry-delay 2 -fsSL "${BASE_URL}/glmnet_emotion.json" -o "${TMP_DIR}/glmnet_emotion.json"
+  curl --retry 5 --retry-delay 2 -fsSL "${BASE_URL}/manifest.json" -o "${TMP_DIR}/manifest.json"
+
+  verify_sha "${TMP_DIR}/glmnet_emotion.json" "$EXPECTED_MODEL_SHA"
+  verify_sha "${TMP_DIR}/manifest.json" "$EXPECTED_MANIFEST_SHA"
+
+  if find "$TMP_DIR" -iname '*.rds' | grep -q .; then
+    echo "forbidden .rds artefact detected" >&2
+    exit 1
+  fi
+
+  cp "${TMP_DIR}/glmnet_emotion.json" "${TARGET_DIR}/glmnet_emotion.json"
+  cp "${TMP_DIR}/manifest.json" "${TARGET_DIR}/manifest.json"
+  echo "synced review_emotion/${SLOT} (glmnet) at commit ${MODEL_COMMIT} (SHA-256 verified, 0 .rds)"
+  exit 0
+fi
+
+MODEL_COMMIT="7b3a7b8bea146d4fa7341e319651a4aa6525c736"
+BASE_URL="${INSIGHT_MODEL_SOURCE_BASE_URL:-https://huggingface.co/WildanFrananda/indonesian-review-emotion-indobert/resolve/${MODEL_COMMIT}}"
+
+EXPECTED_WEIGHTS_SHA="00cc51340d40fa25df8f22d72acac4960b97463a1c8b3d0efb04e1c0871eafb4"
+EXPECTED_CONFIG_SHA="5af8a27520dd0422425bc87c4e2a21cc005a8c0d0c1c513200ef358260e07765"
+EXPECTED_VOCAB_SHA="35cfc7be6dc3ec71102248722f352830a8fd89b5a5dadb83d70c2f7794ddbc11"
+EXPECTED_MANIFEST_SHA="ff2da7ec9b8c993e1cbbfd9d88a6dc86919bb00e0e3eb0ea1094179eca002e14"
+
+curl --retry 5 --retry-delay 2 -fsSL "${BASE_URL}/model.safetensors" -o "${TMP_DIR}/model.safetensors"
+curl --retry 5 --retry-delay 2 -fsSL "${BASE_URL}/config.json" -o "${TMP_DIR}/config.json"
+curl --retry 5 --retry-delay 2 -fsSL "${BASE_URL}/vocab.txt" -o "${TMP_DIR}/vocab.txt"
+curl --retry 5 --retry-delay 2 -fsSL "${BASE_URL}/manifest.json" -o "${TMP_DIR}/manifest.json"
+
+verify_sha "${TMP_DIR}/model.safetensors" "$EXPECTED_WEIGHTS_SHA"
+verify_sha "${TMP_DIR}/config.json" "$EXPECTED_CONFIG_SHA"
+verify_sha "${TMP_DIR}/vocab.txt" "$EXPECTED_VOCAB_SHA"
+verify_sha "${TMP_DIR}/manifest.json" "$EXPECTED_MANIFEST_SHA"
+
+if find "$TMP_DIR" -iname '*.rds' | grep -q .; then
+  echo "forbidden .rds artefact detected" >&2
+  exit 1
+fi
+
+cp "${TMP_DIR}/model.safetensors" "${TARGET_DIR}/model.safetensors"
+cp "${TMP_DIR}/config.json" "${TARGET_DIR}/config.json"
+cp "${TMP_DIR}/vocab.txt" "${TARGET_DIR}/vocab.txt"
+cp "${TMP_DIR}/manifest.json" "${TARGET_DIR}/manifest.json"
+echo "synced review_emotion/${SLOT} (indobert) at commit ${MODEL_COMMIT} (SHA-256 verified, 0 .rds)"

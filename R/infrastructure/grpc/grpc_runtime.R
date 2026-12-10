@@ -2,6 +2,7 @@ insight_rpc_methods <- c(
   "/insight.v1.InsightService/ParseAddress",
   "/insight.v1.InsightService/EstimateShippingWeight",
   "/insight.v1.InsightService/SuggestCategory",
+  "/insight.v1.InsightService/ClassifyReviewEmotion",
   "/grpc.health.v1.Health/Check",
   "/grpc.reflection.v1.ServerReflection/ServerReflectionInfo"
 )
@@ -41,6 +42,7 @@ build_reflection_index <- function() {
     "insight.v1.InsightService.ParseAddress" = insight_fd,
     "insight.v1.InsightService.EstimateShippingWeight" = insight_fd,
     "insight.v1.InsightService.SuggestCategory" = insight_fd,
+    "insight.v1.InsightService.ClassifyReviewEmotion" = insight_fd,
     "insight.v1.ParseAddressRequest" = insight_fd,
     "insight.v1.ParseAddressResponse" = insight_fd,
     "insight.v1.ParsedAddress" = insight_fd,
@@ -50,6 +52,9 @@ build_reflection_index <- function() {
     "insight.v1.SuggestCategoryRequest" = insight_fd,
     "insight.v1.SuggestCategoryResponse" = insight_fd,
     "insight.v1.CategoryCandidate" = insight_fd,
+    "insight.v1.ClassifyReviewEmotionRequest" = insight_fd,
+    "insight.v1.ClassifyReviewEmotionResponse" = insight_fd,
+    "insight.v1.EmotionScore" = insight_fd,
     "insight.v1.ScoringOutcome" = insight_fd,
     "insight.v1.UnscoredReason" = insight_fd,
     "grpc.health.v1.Health" = health_fd,
@@ -292,13 +297,58 @@ build_category_suggest_proto <- function(result) {
   )
 }
 
+build_emotion_classify_proto <- function(result) {
+  score_msgs <- lapply(
+    result@scores,
+    function(s_item) {
+      return(
+        RProtoBuf::new(
+          RProtoBuf::P("insight.v1.EmotionScore"),
+          emotion = s_item@emotion,
+          probability = s_item@probability
+        )
+      )
+    }
+  )
+
+  if (length(score_msgs) == 0L) {
+    return(
+      RProtoBuf::new(
+        RProtoBuf::P("insight.v1.ClassifyReviewEmotionResponse"),
+        outcome = result@outcome@code,
+        unscored_reason = result@unscored_reason@code,
+        model_id = result@model_id,
+        model_version = result@model_version,
+        top_emotion = result@top_emotion,
+        sentiment = result@sentiment,
+        confidence = result@confidence
+      )
+    )
+  }
+
+  return(
+    RProtoBuf::new(
+      RProtoBuf::P("insight.v1.ClassifyReviewEmotionResponse"),
+      outcome = result@outcome@code,
+      unscored_reason = result@unscored_reason@code,
+      model_id = result@model_id,
+      model_version = result@model_version,
+      top_emotion = result@top_emotion,
+      sentiment = result@sentiment,
+      confidence = result@confidence,
+      scores = score_msgs
+    )
+  )
+}
+
 start_insight_grpc_server <- function(
   config,
   scoring_service,
   metrics_registry,
   logger,
   contracts_proto_dir,
-  product_service = new_product_scoring_service()
+  product_service = new_product_scoring_service(),
+  emotion_service = new_emotion_scoring_service()
 ) {
   load_insight_protos(contracts_proto_dir)
   refl_index <- build_reflection_index()
@@ -330,6 +380,7 @@ start_insight_grpc_server <- function(
       config = config,
       scoring_service = scoring_service,
       product_service = product_service,
+      emotion_service = emotion_service,
       metrics_registry = metrics_registry,
       logger = logger,
       refl_index = refl_index,
@@ -544,6 +595,56 @@ poll_insight_grpc_once <- function(runtime, timeout_ms = 20L) {
         }
 
         proto_out <- build_category_suggest_proto(res)
+        rgrpc::grpc_reply(ev, proto_out)
+        record_grpc_call(runtime$metrics_registry, ev$method, "OK")
+        next
+      }
+
+      if (identical(ev$method, "/insight.v1.InsightService/ClassifyReviewEmotion")) {
+        req_msg <- tryCatch(
+          rgrpc::grpc_decode(ev$request, "insight.v1.ClassifyReviewEmotionRequest"),
+          error = function(e) {
+            return(NULL)
+          }
+        )
+
+        if (is.null(req_msg)) {
+          reply_grpc_error(runtime, ev, "INVALID_ARGUMENT", "malformed ClassifyReviewEmotionRequest")
+          next
+        }
+
+        res <- score_review_emotion(
+          runtime$emotion_service,
+          review_text = as.character(req_msg$review_text)
+        )
+        record_prediction(
+          runtime$metrics_registry,
+          "review_emotion",
+          res@outcome@name,
+          res@model_version
+        )
+
+        shadow_res <- shadow_score_emotion(
+          runtime$emotion_service,
+          review_text = as.character(req_msg$review_text)
+        )
+        if (!is.null(shadow_res)) {
+          log_event(
+            runtime$logger,
+            "info",
+            "evaluated shadow review emotion model",
+            fields = list(
+              peer = caller,
+              shadow_outcome = shadow_res@outcome@name,
+              shadow_model_id = shadow_res@model_id,
+              shadow_model_version = shadow_res@model_version,
+              shadow_top_emotion = shadow_res@top_emotion,
+              shadow_confidence = shadow_res@confidence
+            )
+          )
+        }
+
+        proto_out <- build_emotion_classify_proto(res)
         rgrpc::grpc_reply(ev, proto_out)
         record_grpc_call(runtime$metrics_registry, ev$method, "OK")
         next
