@@ -23,6 +23,13 @@ run_service_main <- function() {
     cat_shadow_port = cat_shadow_slot
   )
 
+  emotion_live_slot <- load_emotion_model_slot(cfg@model_dir, "live")
+  emotion_shadow_slot <- load_emotion_model_slot(cfg@model_dir, "shadow")
+  emotion_service <- new_emotion_scoring_service(
+    live_model_port = emotion_live_slot,
+    shadow_model_port = emotion_shadow_slot
+  )
+
   metrics <- new_metrics_registry(
     service_name = "kinetix-insight-service",
     service_version = cfg@service_version,
@@ -35,7 +42,8 @@ run_service_main <- function() {
     metrics_registry = metrics,
     logger = logger,
     contracts_proto_dir = cfg@contracts_proto_dir,
-    product_service = product_service
+    product_service = product_service,
+    emotion_service = emotion_service
   )
 
   http_srv <- start_observability_server(
@@ -65,6 +73,7 @@ run_service_main <- function() {
       live_model_ready = live_slot$is_ready(),
       weight_model_ready = weight_live_slot$is_ready(),
       category_model_ready = cat_live_slot$is_ready(),
+      emotion_model_ready = emotion_live_slot$is_ready(),
       allowed_peers = allow_list_peers(cfg@allow_list)
     )
   )

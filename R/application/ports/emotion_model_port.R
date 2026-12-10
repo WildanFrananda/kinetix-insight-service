@@ -1,0 +1,15 @@
+assert_emotion_model_port <- function(port) {
+  required_fns <- c("is_ready", "descriptor", "classify_emotion")
+  if (!is.list(port) && !is.environment(port)) {
+    stop("emotion_model_port must be a list or environment")
+  }
+
+  for (fn_name in required_fns) {
+    candidate <- port[[fn_name]]
+    if (!is.function(candidate)) {
+      stop(sprintf("emotion_model_port missing required function '%s'", fn_name))
+    }
+  }
+
+  return(invisible(port))
+}
