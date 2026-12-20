@@ -553,7 +553,7 @@ label_churn_cohort <- function(tx_df, cutoff_date, horizon_days = 90L) {
   returned <- !is.na(hit_vals)
   churned <- ifelse(returned, 0L, 1L)
   surv_time <- ifelse(returned, pmax(1.0, as.double(hit_vals) - cutoff_num), as.double(horizon_days))
-  surv_event <- ifelse(returned, 0L, 1L)
+  surv_event <- ifelse(returned, 1L, 0L)
 
   rfm$churned <- as.integer(churned)
   rfm$surv_time <- as.double(surv_time)
@@ -600,6 +600,19 @@ benchmark_a5_customer_churn <- function(tx_df, horizon_days = 90L) {
     survival_time = test_cohort$surv_time,
     event_observed = test_cohort$surv_event
   )
+  rule_c_index <- compute_harrell_c_index(
+    test_cohort$surv_time,
+    test_cohort$surv_event,
+    1.0 - rule_probs
+  )
+  rule_m <- new_churn_eval_metrics(
+    sample_count = rule_m@sample_count,
+    positive_rate = rule_m@positive_rate,
+    roc_auc = rule_m@roc_auc,
+    pr_auc = rule_m@pr_auc,
+    brier_score = rule_m@brier_score,
+    c_index = rule_c_index
+  )
 
   x_train <- as.matrix(train_cohort[, feature_cols, drop = FALSE])
   y_train <- as.integer(train_cohort$churned)
@@ -624,9 +637,20 @@ benchmark_a5_customer_churn <- function(tx_df, horizon_days = 90L) {
   lgb_probs <- as.double(stats::predict(lgb_model, x_test))
   lgb_m <- evaluate_churn_predictions(
     test_cohort$churned,
-    lgb_probs,
-    survival_time = test_cohort$surv_time,
-    event_observed = test_cohort$surv_event
+    lgb_probs
+  )
+  lgb_c_index <- compute_harrell_c_index(
+    test_cohort$surv_time,
+    test_cohort$surv_event,
+    1.0 - lgb_probs
+  )
+  lgb_m <- new_churn_eval_metrics(
+    sample_count = lgb_m@sample_count,
+    positive_rate = lgb_m@positive_rate,
+    roc_auc = lgb_m@roc_auc,
+    pr_auc = lgb_m@pr_auc,
+    brier_score = lgb_m@brier_score,
+    c_index = lgb_c_index
   )
 
   churn_to_list <- function(m) {
@@ -663,14 +687,26 @@ benchmark_a5_customer_churn <- function(tx_df, horizon_days = 90L) {
       n_tree = 200L,
       oobag_pred_type = "none"
     )
-    risk_pred <- as.double(
+    repeat_risk <- as.double(
       stats::predict(orsf_fit, new_data = surv_test, pred_horizon = as.double(eff_horizon), pred_type = "risk")
     )
+    churn_prob <- pmax(0.0, pmin(1.0, 1.0 - repeat_risk))
     orsf_m <- evaluate_churn_predictions(
       test_cohort$churned,
-      risk_pred,
-      survival_time = test_cohort$surv_time,
-      event_observed = test_cohort$surv_event
+      churn_prob
+    )
+    orsf_c_index <- compute_harrell_c_index(
+      test_cohort$surv_time,
+      test_cohort$surv_event,
+      repeat_risk
+    )
+    orsf_m <- new_churn_eval_metrics(
+      sample_count = orsf_m@sample_count,
+      positive_rate = orsf_m@positive_rate,
+      roc_auc = orsf_m@roc_auc,
+      pr_auc = orsf_m@pr_auc,
+      brier_score = orsf_m@brier_score,
+      c_index = orsf_c_index
     )
     result$aorsf_survival <- churn_to_list(orsf_m)
   }
