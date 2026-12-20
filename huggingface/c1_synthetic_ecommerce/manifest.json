@@ -1,0 +1,46 @@
+{
+  "dataset_name": "kinetix-ecommerce-synthetic",
+  "synthetic": true,
+  "licence": "CC-BY-4.0",
+  "generator": "kinetix-simulator",
+  "generator_version": "0.1.0",
+  "seed": 20261216,
+  "start_date": "2026-01-01",
+  "days": 365,
+  "currency": "IDR",
+  "row_counts": {
+    "daily_sku_demand": 219000,
+    "deliveries": 44203,
+    "fraud_labels": 45767,
+    "merchants": 120,
+    "order_items": 45767,
+    "orders": 45767,
+    "payments": 45767,
+    "products": 600,
+    "reviews": 15454,
+    "sessions": 210646,
+    "users": 4000
+  },
+  "fraud_breakdown": {
+    "account_takeover": 373,
+    "fake_order_brushing": 456,
+    "merchant_buyer_courier_collusion": 248,
+    "promo_voucher_abuse": 661,
+    "velocity_card_testing": 315
+  },
+  "total_fraud_orders": 2053,
+  "fraud_rate": 0.04485764852404571,
+  "sha256_checksums": {
+    "daily_sku_demand.parquet": "37a97b47206fa7a53815a89cefbb6a53d1d3fda3ab65c1715f706273c690b49b",
+    "deliveries.parquet": "2984f74e9d849d328ae1d018ef05d66a1ffa016654569b3eaab04d31c0c8776c",
+    "fraud_labels.parquet": "dc09689923c96217bfb772319d4f2960abbb6b3617c36e3121391d8f233cc6d9",
+    "merchants.parquet": "1bfbd376d48f04afdfcef94604bf47862958e3a1a4902b5070879c9367383166",
+    "order_items.parquet": "61fa175f5ce69675dd856ef0344017fbbec5e9d0d051068e2be033e502dc6937",
+    "orders.parquet": "c87a4d3936967ef40c722d3b25b5d8bbca9333f14419dfd909aa3361dab4ca32",
+    "payments.parquet": "dbf295771363234b2e15d4099d2dfcfa6ffcb60f50590613a61fb66a76808faa",
+    "products.parquet": "09cfb8df95289d6fed71b47047317cbe5a7b531a7c9755db87061c1f8562aee1",
+    "reviews.parquet": "dbba1e82584eaa6be5391a87bf3462a0d6b18bffbc76b77e98c9ecd0ef8f8f96",
+    "sessions.parquet": "e4be22002eae668d679d5423748662e75d5c441ecd2706758327edc14dfa470f",
+    "users.parquet": "7db9dd99c3aedd4cbad69382a1ca4a621433774a9fa777e41bcc3786326d02fd"
+  }
+}

@@ -50,6 +50,9 @@ leaf catalog ca kinetix-catalog-service \
 leaf review ca kinetix-review-service \
   spiffe://kinetix.local/service/review kinetix-review-service localhost
 
+leaf warehouse ca kinetix-warehouse-service \
+  spiffe://kinetix.local/service/warehouse kinetix-warehouse-service localhost
+
 leaf impostor ca kinetix-identity-service \
   spiffe://kinetix.local/service/review kinetix-identity-service localhost
 

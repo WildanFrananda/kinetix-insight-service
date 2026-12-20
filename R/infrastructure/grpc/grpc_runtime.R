@@ -3,6 +3,7 @@ insight_rpc_methods <- c(
   "/insight.v1.InsightService/EstimateShippingWeight",
   "/insight.v1.InsightService/SuggestCategory",
   "/insight.v1.InsightService/ClassifyReviewEmotion",
+  "/insight.v1.InsightService/ForecastDemand",
   "/grpc.health.v1.Health/Check",
   "/grpc.reflection.v1.ServerReflection/ServerReflectionInfo"
 )
@@ -43,6 +44,7 @@ build_reflection_index <- function() {
     "insight.v1.InsightService.EstimateShippingWeight" = insight_fd,
     "insight.v1.InsightService.SuggestCategory" = insight_fd,
     "insight.v1.InsightService.ClassifyReviewEmotion" = insight_fd,
+    "insight.v1.InsightService.ForecastDemand" = insight_fd,
     "insight.v1.ParseAddressRequest" = insight_fd,
     "insight.v1.ParseAddressResponse" = insight_fd,
     "insight.v1.ParsedAddress" = insight_fd,
@@ -55,6 +57,9 @@ build_reflection_index <- function() {
     "insight.v1.ClassifyReviewEmotionRequest" = insight_fd,
     "insight.v1.ClassifyReviewEmotionResponse" = insight_fd,
     "insight.v1.EmotionScore" = insight_fd,
+    "insight.v1.ForecastDemandRequest" = insight_fd,
+    "insight.v1.ForecastDemandResponse" = insight_fd,
+    "insight.v1.DemandForecastPoint" = insight_fd,
     "insight.v1.ScoringOutcome" = insight_fd,
     "insight.v1.UnscoredReason" = insight_fd,
     "grpc.health.v1.Health" = health_fd,
@@ -341,6 +346,49 @@ build_emotion_classify_proto <- function(result) {
   )
 }
 
+build_demand_forecast_proto <- function(result) {
+  point_msgs <- lapply(
+    result@forecasts,
+    function(pt) {
+      return(
+        RProtoBuf::new(
+          RProtoBuf::P("insight.v1.DemandForecastPoint"),
+          day_offset = pt@day_offset,
+          forecast_date = pt@forecast_date,
+          lower_units = pt@lower_units,
+          median_units = pt@median_units,
+          upper_units = pt@upper_units
+        )
+      )
+    }
+  )
+
+  if (length(point_msgs) == 0L) {
+    return(
+      RProtoBuf::new(
+        RProtoBuf::P("insight.v1.ForecastDemandResponse"),
+        outcome = result@outcome@code,
+        unscored_reason = result@unscored_reason@code,
+        model_id = result@model_id,
+        model_version = result@model_version,
+        confidence = result@confidence
+      )
+    )
+  }
+
+  return(
+    RProtoBuf::new(
+      RProtoBuf::P("insight.v1.ForecastDemandResponse"),
+      outcome = result@outcome@code,
+      unscored_reason = result@unscored_reason@code,
+      model_id = result@model_id,
+      model_version = result@model_version,
+      forecasts = point_msgs,
+      confidence = result@confidence
+    )
+  )
+}
+
 start_insight_grpc_server <- function(
   config,
   scoring_service,
@@ -348,7 +396,8 @@ start_insight_grpc_server <- function(
   logger,
   contracts_proto_dir,
   product_service = new_product_scoring_service(),
-  emotion_service = new_emotion_scoring_service()
+  emotion_service = new_emotion_scoring_service(),
+  demand_service = new_demand_scoring_service()
 ) {
   load_insight_protos(contracts_proto_dir)
   refl_index <- build_reflection_index()
@@ -381,6 +430,7 @@ start_insight_grpc_server <- function(
       scoring_service = scoring_service,
       product_service = product_service,
       emotion_service = emotion_service,
+      demand_service = demand_service,
       metrics_registry = metrics_registry,
       logger = logger,
       refl_index = refl_index,
@@ -645,6 +695,75 @@ poll_insight_grpc_once <- function(runtime, timeout_ms = 20L) {
         }
 
         proto_out <- build_emotion_classify_proto(res)
+        rgrpc::grpc_reply(ev, proto_out)
+        record_grpc_call(runtime$metrics_registry, ev$method, "OK")
+        next
+      }
+
+      if (identical(ev$method, "/insight.v1.InsightService/ForecastDemand")) {
+        req_msg <- tryCatch(
+          rgrpc::grpc_decode(ev$request, "insight.v1.ForecastDemandRequest"),
+          error = function(e) {
+            return(NULL)
+          }
+        )
+
+        if (is.null(req_msg)) {
+          reply_grpc_error(runtime, ev, "INVALID_ARGUMENT", "malformed ForecastDemandRequest")
+          next
+        }
+
+        unit_price_idr <- if (RProtoBuf::has(req_msg, "unit_price")) {
+          as.double(req_msg$unit_price$amount_minor) / 100.0
+        } else {
+          0.0
+        }
+
+        res <- score_demand_forecast(
+          runtime$demand_service,
+          sku = as.character(req_msg$sku),
+          category_slug = as.character(req_msg$category_slug),
+          horizon_days = as.integer(req_msg$horizon_days),
+          recent_daily_units = as.double(req_msg$recent_daily_units),
+          unit_price_idr = unit_price_idr,
+          planned_discount_rate = as.double(req_msg$planned_discount_rate),
+          start_date = as.character(req_msg$start_date),
+          is_flash_sale_planned = isTRUE(req_msg$is_flash_sale_planned)
+        )
+        record_prediction(
+          runtime$metrics_registry,
+          "demand_forecast",
+          res@outcome@name,
+          res@model_version
+        )
+
+        shadow_res <- shadow_score_demand_forecast(
+          runtime$demand_service,
+          sku = as.character(req_msg$sku),
+          category_slug = as.character(req_msg$category_slug),
+          horizon_days = as.integer(req_msg$horizon_days),
+          recent_daily_units = as.double(req_msg$recent_daily_units),
+          unit_price_idr = unit_price_idr,
+          planned_discount_rate = as.double(req_msg$planned_discount_rate),
+          start_date = as.character(req_msg$start_date),
+          is_flash_sale_planned = isTRUE(req_msg$is_flash_sale_planned)
+        )
+        if (!is.null(shadow_res)) {
+          log_event(
+            runtime$logger,
+            "info",
+            "evaluated shadow demand forecast model",
+            fields = list(
+              peer = caller,
+              shadow_outcome = shadow_res@outcome@name,
+              shadow_model_id = shadow_res@model_id,
+              shadow_model_version = shadow_res@model_version,
+              shadow_confidence = shadow_res@confidence
+            )
+          )
+        }
+
+        proto_out <- build_demand_forecast_proto(res)
         rgrpc::grpc_reply(ev, proto_out)
         record_grpc_call(runtime$metrics_registry, ev$method, "OK")
         next
