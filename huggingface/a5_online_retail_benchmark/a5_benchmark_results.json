@@ -1,0 +1,101 @@
+{
+  "benchmark": "A5-online-retail-ii",
+  "synthetic": false,
+  "licence": "CC-BY-4.0",
+  "dataset": {
+    "name": "Online Retail II (UCI)",
+    "cleaned_rows": 1061846,
+    "date_min": "2009-12-01",
+    "date_max": "2011-12-09",
+    "unique_skus": 5120,
+    "unique_customers": 5879
+  },
+  "demand_forecast": {
+    "sku_count": 150,
+    "train_end_date": "2011-05-09",
+    "val_end_date": "2011-08-24",
+    "test_end_date": "2011-12-09",
+    "promotion_gate_passed": true,
+    "lightgbm": {
+      "sample_count": 16050,
+      "wape": 0.8094,
+      "mae": 37.301,
+      "rmse": 649.2207,
+      "mean_pinball_loss": 14.5258,
+      "coverage_80": 0.8624
+    },
+    "ets": {
+      "sample_count": 16050,
+      "wape": 1.0753,
+      "mae": 49.551,
+      "rmse": 650.005,
+      "mean_pinball_loss": 17.9899,
+      "coverage_80": 0.8991
+    },
+    "seasonal_naive": {
+      "sample_count": 16050,
+      "wape": 1.1387,
+      "mae": 52.4738,
+      "rmse": 656.0504,
+      "mean_pinball_loss": 20.8205,
+      "coverage_80": 0.8791
+    }
+  },
+  "similar_items": {
+    "cutoff_date": "2011-08-19",
+    "train_baskets": 28981,
+    "eval_baskets": 1500,
+    "popularity": {
+      "sample_count": 1500,
+      "k": 10,
+      "recall_at_k": 0.0428,
+      "ndcg_at_k": 0.0616,
+      "hit_rate_at_k": 0.32
+    },
+    "cooccurrence": {
+      "sample_count": 1500,
+      "k": 10,
+      "recall_at_k": 0.109,
+      "ndcg_at_k": 0.1268,
+      "hit_rate_at_k": 0.4553
+    },
+    "item2vec": {
+      "sample_count": 1500,
+      "k": 10,
+      "recall_at_k": 0.097,
+      "ndcg_at_k": 0.0966,
+      "hit_rate_at_k": 0.35
+    }
+  },
+  "customer_churn": {
+    "train_cutoff": "2011-06-12",
+    "test_cutoff": "2011-09-10",
+    "horizon_days": 90,
+    "train_customers": 4979,
+    "test_customers": 5283,
+    "recency_rule": {
+      "sample_count": 5283,
+      "positive_rate": 0.5665,
+      "roc_auc": 0.7641,
+      "pr_auc": 0.8017,
+      "brier_score": 0.2112,
+      "c_index": 0.5
+    },
+    "lightgbm": {
+      "sample_count": 5283,
+      "positive_rate": 0.5665,
+      "roc_auc": 0.7957,
+      "pr_auc": 0.8141,
+      "brier_score": 0.1992,
+      "c_index": 0.5
+    },
+    "aorsf_survival": {
+      "sample_count": 5283,
+      "positive_rate": 0.5665,
+      "roc_auc": 0.5,
+      "pr_auc": 0.5569,
+      "brier_score": 0.4335,
+      "c_index": 0.5
+    }
+  }
+}
