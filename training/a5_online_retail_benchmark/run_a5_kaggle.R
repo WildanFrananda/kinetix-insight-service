@@ -1,3 +1,9 @@
+log_a5_step <- function(msg) {
+  cat(sprintf("[%s] %s\n", format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"), msg))
+  utils::flush.console()
+  return(invisible(TRUE))
+}
+
 normalize_online_retail_df <- function(raw_df) {
   inv_col <- trimws(as.character(raw_df$Invoice))
   sku_col <- toupper(trimws(as.character(raw_df$StockCode)))
@@ -51,6 +57,7 @@ read_online_retail_ii_xlsx <- function(xlsx_path) {
   frames <- lapply(
     sheets,
     function(sh) {
+      log_a5_step(sprintf("Reading sheet '%s' from %s", sh, basename(xlsx_path)))
       return(normalize_online_retail_df(as.data.frame(readxl::read_excel(xlsx_path, sheet = sh))))
     }
   )
@@ -72,7 +79,7 @@ train_a5_lgb_quantile <- function(x_train, y_train, x_val, y_val, alpha, nrounds
     bagging_freq = 1L,
     seed = 20261220L,
     verbose = -1L,
-    num_threads = 2L
+    num_threads = 4L
   )
   model <- lightgbm::lgb.train(
     params = params,
@@ -85,7 +92,84 @@ train_a5_lgb_quantile <- function(x_train, y_train, x_val, y_val, alpha, nrounds
   return(model)
 }
 
+build_sku_panel_fast <- function(
+  units_vec,
+  cal_mat,
+  cat_id,
+  log_price,
+  min_history_days,
+  eval_start_idx
+) {
+  n_days <- length(units_vec)
+  n_out <- n_days - min_history_days
+  x_sku <- matrix(0.0, nrow = n_out, ncol = length(demand_feature_names()))
+  y_sku <- numeric(n_out)
+  sn_lo <- numeric(n_out)
+  sn_md <- numeric(n_out)
+  sn_hi <- numeric(n_out)
+  ets_lo <- numeric(n_out)
+  ets_md <- numeric(n_out)
+  ets_hi <- numeric(n_out)
+
+  for (t in (min_history_days + 1L):n_days) {
+    r <- t - min_history_days
+    w7 <- units_vec[(t - 7L):(t - 1L)]
+    w28_start <- max(1L, t - 28L)
+    w28 <- units_vec[w28_start:(t - 1L)]
+    mean7 <- mean(w7)
+    sd7 <- sqrt(mean((w7 - mean7)^2))
+    mean28 <- mean(w28)
+    lag14_idx <- max(1L, t - 14L)
+    lag28_idx <- max(1L, t - 28L)
+
+    x_sku[r, 1L] <- units_vec[[t - 1L]]
+    x_sku[r, 2L] <- units_vec[[t - 7L]]
+    x_sku[r, 3L] <- units_vec[[lag14_idx]]
+    x_sku[r, 4L] <- units_vec[[lag28_idx]]
+    x_sku[r, 5L] <- mean7
+    x_sku[r, 6L] <- sd7
+    x_sku[r, 7L] <- mean28
+    x_sku[r, 8L] <- mean(w28 <= 0.0)
+    x_sku[r, 9L] <- max(w28)
+    x_sku[r, 10L] <- (mean7 + 0.05) / (mean28 + 0.05)
+    x_sku[r, 11L:17L] <- cal_mat[t, ]
+    x_sku[r, 18L] <- cat_id
+    x_sku[r, 19L] <- log_price
+    x_sku[r, 20L] <- 0.0
+    x_sku[r, 21L] <- 0.0
+    x_sku[r, 22L] <- 1.0
+
+    y_sku[[r]] <- units_vec[[t]]
+    if (t >= eval_start_idx) {
+      hist_start <- max(1L, t - 84L)
+      hist_win <- units_vec[hist_start:(t - 1L)]
+      sn <- predict_demand_seasonal_naive(hist_win, horizon_days = 1L)
+      ets <- predict_demand_ets(hist_win, horizon_days = 1L)
+      sn_lo[[r]] <- sn$lower[[1L]]
+      sn_md[[r]] <- sn$median[[1L]]
+      sn_hi[[r]] <- sn$upper[[1L]]
+      ets_lo[[r]] <- ets$lower[[1L]]
+      ets_md[[r]] <- ets$median[[1L]]
+      ets_hi[[r]] <- ets$upper[[1L]]
+    }
+  }
+
+  return(
+    list(
+      x = x_sku,
+      y = y_sku,
+      sn_lo = sn_lo,
+      sn_md = sn_md,
+      sn_hi = sn_hi,
+      ets_lo = ets_lo,
+      ets_md = ets_md,
+      ets_hi = ets_hi
+    )
+  )
+}
+
 benchmark_a5_demand_forecast <- function(tx_df, max_skus = 150L, min_history_days = 28L) {
+  log_a5_step(sprintf("Benchmark 1/3: Demand Forecast (top %d SKUs)", as.integer(max_skus)))
   pos <- tx_df[!tx_df$is_cancellation & tx_df$quantity > 0.0 & tx_df$unit_price > 0.0, , drop = FALSE]
   totals <- stats::aggregate(quantity ~ sku, data = pos, FUN = sum)
   totals <- totals[order(-totals$quantity), , drop = FALSE]
@@ -104,67 +188,88 @@ benchmark_a5_demand_forecast <- function(tx_df, max_skus = 150L, min_history_day
   all_dates <- format(all_dates_date, "%Y-%m-%d")
   n_days <- length(all_dates)
 
-  feat_rows <- list()
-  meta_rows <- list()
-  row_idx <- 0L
-
-  for (sku in keep_skus) {
-    sub <- agg_units[agg_units$sku == sku, , drop = FALSE]
-    units_vec <- numeric(n_days)
-    hit_idx <- match(sub$invoice_date, all_dates)
-    valid_hits <- !is.na(hit_idx)
-    if (any(valid_hits)) {
-      units_vec[hit_idx[valid_hits]] <- pmax(0.0, as.double(sub$quantity[valid_hits]))
-    }
-    if (n_days <= min_history_days + 5L) {
-      next
-    }
-    sku_price <- as.double(price_map[[sku]]) * 20000.0
-    for (t in (min_history_days + 1L):n_days) {
-      hist_before <- units_vec[seq_len(t - 1L)]
-      x_mat <- build_demand_feature_row(
-        history_units = hist_before,
-        forecast_date = all_dates[[t]],
-        category_slug = "home-furniture",
-        unit_price_idr = sku_price,
-        discount_rate = 0.0,
-        is_flash_sale = FALSE,
-        horizon_day = 1L
-      )
-      sn <- predict_demand_seasonal_naive(hist_before, horizon_days = 1L)
-      ets <- predict_demand_ets(hist_before, horizon_days = 1L)
-      row_idx <- row_idx + 1L
-      feat_rows[[row_idx]] <- x_mat[1L, ]
-      meta_rows[[row_idx]] <- list(
-        date = all_dates[[t]],
-        y_true = units_vec[[t]],
-        sn_lo = sn$lower[[1L]],
-        sn_md = sn$median[[1L]],
-        sn_hi = sn$upper[[1L]],
-        ets_lo = ets$lower[[1L]],
-        ets_md = ets$median[[1L]],
-        ets_hi = ets$upper[[1L]]
-      )
-    }
+  cal_mat <- matrix(0.0, nrow = n_days, ncol = 7L)
+  for (d_idx in seq_len(n_days)) {
+    cal <- indonesian_calendar_flags(all_dates[[d_idx]])
+    cal_mat[d_idx, ] <- c(
+      cal$day_of_week,
+      cal$is_weekend,
+      cal$is_payday,
+      cal$is_twin_date,
+      cal$is_harbolnas,
+      cal$is_ramadan,
+      cal$is_lebaran
+    )
   }
 
-  x_all <- do.call(rbind, feat_rows)
-  colnames(x_all) <- demand_feature_names()
-  dates_vec <- vapply(meta_rows, function(r) {
-    return(r$date)
-  }, character(1))
-  y_all <- vapply(meta_rows, function(r) {
-    return(r$y_true)
-  }, numeric(1))
+  eff_dates <- all_dates[(min_history_days + 1L):n_days]
+  n_u <- length(eff_dates)
+  train_cut_pos <- max(1L, as.integer(floor(n_u * 0.70)))
+  val_cut_pos <- max(2L, as.integer(floor(n_u * 0.85)))
+  train_cut <- eff_dates[[train_cut_pos]]
+  val_cut <- eff_dates[[val_cut_pos]]
+  eval_start_idx <- min_history_days + val_cut_pos + 1L
 
-  uniq_dates <- sort(unique(dates_vec))
-  n_u <- length(uniq_dates)
-  train_cut <- uniq_dates[[max(1L, as.integer(floor(n_u * 0.70)))]]
-  val_cut <- uniq_dates[[max(2L, as.integer(floor(n_u * 0.85)))]]
+  cat_id <- as.double(category_slug_to_id("home-furniture"))
+  by_sku <- split(seq_len(nrow(agg_units)), agg_units$sku)
+  n_skus <- length(keep_skus)
+
+  x_parts <- vector("list", n_skus)
+  y_parts <- vector("list", n_skus)
+  d_parts <- vector("list", n_skus)
+  sn_lo_parts <- vector("list", n_skus)
+  sn_md_parts <- vector("list", n_skus)
+  sn_hi_parts <- vector("list", n_skus)
+  ets_lo_parts <- vector("list", n_skus)
+  ets_md_parts <- vector("list", n_skus)
+  ets_hi_parts <- vector("list", n_skus)
+
+  for (s_idx in seq_len(n_skus)) {
+    sku <- keep_skus[[s_idx]]
+    units_vec <- numeric(n_days)
+    row_ids <- by_sku[[sku]]
+    if (!is.null(row_ids)) {
+      hit_idx <- match(agg_units$invoice_date[row_ids], all_dates)
+      valid_hits <- !is.na(hit_idx)
+      if (any(valid_hits)) {
+        units_vec[hit_idx[valid_hits]] <- pmax(0.0, as.double(agg_units$quantity[row_ids[valid_hits]]))
+      }
+    }
+    sku_log_price <- log1p(max(0.0, as.double(price_map[[sku]]) * 20000.0))
+    panel_s <- build_sku_panel_fast(
+      units_vec = units_vec,
+      cal_mat = cal_mat,
+      cat_id = cat_id,
+      log_price = sku_log_price,
+      min_history_days = min_history_days,
+      eval_start_idx = eval_start_idx
+    )
+    x_parts[[s_idx]] <- panel_s$x
+    y_parts[[s_idx]] <- panel_s$y
+    d_parts[[s_idx]] <- eff_dates
+    sn_lo_parts[[s_idx]] <- panel_s$sn_lo
+    sn_md_parts[[s_idx]] <- panel_s$sn_md
+    sn_hi_parts[[s_idx]] <- panel_s$sn_hi
+    ets_lo_parts[[s_idx]] <- panel_s$ets_lo
+    ets_md_parts[[s_idx]] <- panel_s$ets_md
+    ets_hi_parts[[s_idx]] <- panel_s$ets_hi
+  }
+
+  x_all <- do.call(rbind, x_parts)
+  colnames(x_all) <- demand_feature_names()
+  y_all <- unlist(y_parts, use.names = FALSE)
+  dates_vec <- unlist(d_parts, use.names = FALSE)
 
   idx_train <- which(dates_vec <= train_cut)
   idx_val <- which(dates_vec > train_cut & dates_vec <= val_cut)
   idx_test <- which(dates_vec > val_cut)
+
+  log_a5_step(sprintf(
+    "Training Demand LightGBM quantiles (train=%d, val=%d, test=%d)",
+    length(idx_train),
+    length(idx_val),
+    length(idx_test)
+  ))
 
   m_q10 <- train_a5_lgb_quantile(
     x_all[idx_train, , drop = FALSE],
@@ -197,27 +302,15 @@ benchmark_a5_demand_forecast <- function(tx_df, max_skus = 150L, min_history_day
   lgb_m <- evaluate_demand_predictions(y_test, p10, p50, p90)
   sn_m <- evaluate_demand_predictions(
     y_test,
-    vapply(meta_rows[idx_test], function(r) {
-      return(r$sn_lo)
-    }, numeric(1)),
-    vapply(meta_rows[idx_test], function(r) {
-      return(r$sn_md)
-    }, numeric(1)),
-    vapply(meta_rows[idx_test], function(r) {
-      return(r$sn_hi)
-    }, numeric(1))
+    unlist(sn_lo_parts, use.names = FALSE)[idx_test],
+    unlist(sn_md_parts, use.names = FALSE)[idx_test],
+    unlist(sn_hi_parts, use.names = FALSE)[idx_test]
   )
   ets_m <- evaluate_demand_predictions(
     y_test,
-    vapply(meta_rows[idx_test], function(r) {
-      return(r$ets_lo)
-    }, numeric(1)),
-    vapply(meta_rows[idx_test], function(r) {
-      return(r$ets_md)
-    }, numeric(1)),
-    vapply(meta_rows[idx_test], function(r) {
-      return(r$ets_hi)
-    }, numeric(1))
+    unlist(ets_lo_parts, use.names = FALSE)[idx_test],
+    unlist(ets_md_parts, use.names = FALSE)[idx_test],
+    unlist(ets_hi_parts, use.names = FALSE)[idx_test]
   )
 
   metric_to_list <- function(m) {
@@ -238,13 +331,68 @@ benchmark_a5_demand_forecast <- function(tx_df, max_skus = 150L, min_history_day
       sku_count = length(keep_skus),
       train_end_date = train_cut,
       val_end_date = val_cut,
-      test_end_date = uniq_dates[[n_u]],
+      test_end_date = eff_dates[[n_u]],
       promotion_gate_passed = passes_b1_promotion_gate(lgb_m, sn_m, ets_m),
       lightgbm = metric_to_list(lgb_m),
       ets = metric_to_list(ets_m),
       seasonal_naive = metric_to_list(sn_m)
     )
   )
+}
+
+build_sparse_cooccurrence <- function(train_baskets) {
+  lengths_vec <- vapply(train_baskets, length, integer(1))
+  all_items <- unlist(train_baskets, use.names = FALSE)
+  freq_tbl <- sort(table(all_items), decreasing = TRUE)
+  vocab <- names(freq_tbl)
+  popular_items <- vocab
+
+  b_idx <- rep(seq_along(train_baskets), lengths_vec)
+  i_idx <- match(all_items, vocab)
+  inc_mat <- Matrix::sparseMatrix(
+    i = b_idx,
+    j = i_idx,
+    x = 1.0,
+    dims = c(length(train_baskets), length(vocab))
+  )
+  cooc_mat <- Matrix::crossprod(inc_mat)
+  Matrix::diag(cooc_mat) <- 0.0
+  cooc_mat <- Matrix::drop0(cooc_mat)
+
+  return(
+    list(
+      vocab = vocab,
+      popular_items = popular_items,
+      cooc_mat = cooc_mat
+    )
+  )
+}
+
+predict_sparse_cooc_topk <- function(sparse_index, seed_items, k = 10L) {
+  k_int <- max(1L, as.integer(k))
+  seeds <- unique(as.character(seed_items))
+  seed_idx <- match(seeds, sparse_index$vocab)
+  seed_idx <- seed_idx[!is.na(seed_idx)]
+  if (length(seed_idx) == 0L) {
+    fallback <- sparse_index$popular_items[!(sparse_index$popular_items %in% seeds)]
+    return(fallback[seq_len(min(length(fallback), k_int))])
+  }
+
+  scores <- as.double(Matrix::colSums(sparse_index$cooc_mat[seed_idx, , drop = FALSE]))
+  scores[seed_idx] <- -1.0
+  pos_idx <- which(scores > 0.0)
+  ranked <- if (length(pos_idx) > 0L) {
+    ord <- pos_idx[order(scores[pos_idx], decreasing = TRUE)]
+    sparse_index$vocab[ord[seq_len(min(length(ord), k_int))]]
+  } else {
+    character(0)
+  }
+
+  if (length(ranked) < k_int) {
+    fallback <- sparse_index$popular_items[!(sparse_index$popular_items %in% c(seeds, ranked))]
+    ranked <- c(ranked, fallback)
+  }
+  return(ranked[seq_len(min(length(ranked), k_int))])
 }
 
 predict_item2vec_topk <- function(emb_mat, popular_items, seed_items, k = 10L) {
@@ -277,6 +425,7 @@ predict_item2vec_topk <- function(emb_mat, popular_items, seed_items, k = 10L) {
 }
 
 benchmark_a5_similar_items <- function(tx_df, k = 10L, max_eval_baskets = 1500L) {
+  log_a5_step("Benchmark 2/3: Similar Items / Bought-Together (sparse crossprod + Item2Vec)")
   pos <- tx_df[!tx_df$is_cancellation & tx_df$quantity > 0.0 & tx_df$unit_price > 0.0, , drop = FALSE]
   inv_dates <- stats::aggregate(invoice_date ~ invoice_id, data = pos, FUN = min)
   inv_dates <- inv_dates[order(inv_dates$invoice_date), , drop = FALSE]
@@ -297,7 +446,7 @@ benchmark_a5_similar_items <- function(tx_df, k = 10L, max_eval_baskets = 1500L)
     test_baskets <- test_baskets[seq_len(as.integer(max_eval_baskets))]
   }
 
-  cooc <- build_cooccurrence_index(train_baskets)
+  sparse_cooc <- build_sparse_cooccurrence(train_baskets)
   n_eval <- length(test_baskets)
   truth_list <- vector("list", n_eval)
   seed_list <- vector("list", n_eval)
@@ -311,9 +460,9 @@ benchmark_a5_similar_items <- function(tx_df, k = 10L, max_eval_baskets = 1500L)
     truth <- items[(cut_pos + 1L):length(items)]
     seed_list[[i]] <- seeds
     truth_list[[i]] <- truth
-    pop_cand <- cooc$popular_items[!(cooc$popular_items %in% seeds)]
+    pop_cand <- sparse_cooc$popular_items[!(sparse_cooc$popular_items %in% seeds)]
     pop_preds[[i]] <- pop_cand[seq_len(min(length(pop_cand), as.integer(k)))]
-    cooc_preds[[i]] <- predict_cooccurrence_topk(cooc, seeds, k = k)
+    cooc_preds[[i]] <- predict_sparse_cooc_topk(sparse_cooc, seeds, k = k)
   }
 
   pop_m <- evaluate_topk_recommendations(truth_list, pop_preds, k = k)
@@ -341,6 +490,7 @@ benchmark_a5_similar_items <- function(tx_df, k = 10L, max_eval_baskets = 1500L)
   )
 
   if (requireNamespace("word2vec", quietly = TRUE) && length(train_baskets) >= 20L) {
+    log_a5_step(sprintf("Training Item2Vec skip-gram on %d baskets", length(train_baskets)))
     sentences <- vapply(
       train_baskets,
       function(items) {
@@ -355,7 +505,7 @@ benchmark_a5_similar_items <- function(tx_df, k = 10L, max_eval_baskets = 1500L)
       window = 5L,
       iter = 15L,
       min_count = 2L,
-      threads = 2L
+      threads = 4L
     )
     emb <- as.matrix(w2v_model)
     row_norms <- sqrt(rowSums(emb^2))
@@ -365,7 +515,7 @@ benchmark_a5_similar_items <- function(tx_df, k = 10L, max_eval_baskets = 1500L)
     i2v_preds <- lapply(
       seed_list,
       function(seeds) {
-        return(predict_item2vec_topk(emb_unit, cooc$popular_items, seeds, k = k))
+        return(predict_item2vec_topk(emb_unit, sparse_cooc$popular_items, seeds, k = k))
       }
     )
     i2v_m <- evaluate_topk_recommendations(truth_list, i2v_preds, k = k)
@@ -377,6 +527,7 @@ benchmark_a5_similar_items <- function(tx_df, k = 10L, max_eval_baskets = 1500L)
 
 label_churn_cohort <- function(tx_df, cutoff_date, horizon_days = 90L) {
   cutoff <- as.Date(as.character(cutoff_date), format = "%Y-%m-%d")
+  cutoff_num <- as.double(cutoff)
   horizon_end <- cutoff + as.integer(horizon_days)
   rfm <- build_pit_rfm_features(tx_df, cutoff_date)
   if (nrow(rfm) == 0L) {
@@ -390,35 +541,28 @@ label_churn_cohort <- function(tx_df, cutoff_date, horizon_days = 90L) {
     !tx_df$is_cancellation &
     tx_df$quantity > 0.0 &
     nzchar(tx_df$customer_id)
-  future_df <- tx_df[future_mask, , drop = FALSE]
-  future_dates <- dates[future_mask]
 
-  m <- nrow(rfm)
-  churned <- integer(m)
-  surv_time <- numeric(m)
-  surv_event <- integer(m)
-
-  for (i in seq_len(m)) {
-    cid <- rfm$customer_id[[i]]
-    hits <- future_dates[future_df$customer_id == cid]
-    if (length(hits) > 0L) {
-      churned[[i]] <- 0L
-      surv_time[[i]] <- max(1.0, as.double(min(hits) - cutoff))
-      surv_event[[i]] <- 0L
-    } else {
-      churned[[i]] <- 1L
-      surv_time[[i]] <- as.double(horizon_days)
-      surv_event[[i]] <- 1L
-    }
+  first_hit_map <- if (any(future_mask)) {
+    tapply(as.double(dates[future_mask]), tx_df$customer_id[future_mask], min)
+  } else {
+    numeric(0)
   }
 
-  rfm$churned <- churned
-  rfm$surv_time <- surv_time
-  rfm$surv_event <- surv_event
+  m <- nrow(rfm)
+  hit_vals <- first_hit_map[rfm$customer_id]
+  returned <- !is.na(hit_vals)
+  churned <- ifelse(returned, 0L, 1L)
+  surv_time <- ifelse(returned, pmax(1.0, as.double(hit_vals) - cutoff_num), as.double(horizon_days))
+  surv_event <- ifelse(returned, 0L, 1L)
+
+  rfm$churned <- as.integer(churned)
+  rfm$surv_time <- as.double(surv_time)
+  rfm$surv_event <- as.integer(surv_event)
   return(rfm)
 }
 
 benchmark_a5_customer_churn <- function(tx_df, horizon_days = 90L) {
+  log_a5_step("Benchmark 3/3: Customer Churn / Repeat Purchase (Point-in-Time RFM)")
   named <- tx_df[nzchar(tx_df$customer_id), , drop = FALSE]
   all_dates <- sort(unique(as.Date(named$invoice_date, format = "%Y-%m-%d")))
   min_dt <- min(all_dates)
@@ -471,7 +615,7 @@ benchmark_a5_customer_churn <- function(tx_df, horizon_days = 90L) {
       min_data_in_leaf = 10L,
       seed = 20261220L,
       verbose = -1L,
-      num_threads = 2L
+      num_threads = 4L
     ),
     data = dtrain,
     nrounds = 120L,
@@ -510,6 +654,7 @@ benchmark_a5_customer_churn <- function(tx_df, horizon_days = 90L) {
   )
 
   if (requireNamespace("aorsf", quietly = TRUE) && nrow(train_cohort) >= 30L) {
+    log_a5_step(sprintf("Training aorsf survival forest on %d customers", nrow(train_cohort)))
     surv_train <- train_cohort[, c("surv_time", "surv_event", feature_cols), drop = FALSE]
     surv_test <- test_cohort[, feature_cols, drop = FALSE]
     orsf_fit <- aorsf::orsf(
@@ -706,6 +851,7 @@ run_a5_benchmark_from_df <- function(
     pretty = TRUE
   )
   render_a5_article(results, file.path(output_dir, "ARTICLE.md"))
+  log_a5_step("A5 benchmark complete")
   return(results)
 }
 

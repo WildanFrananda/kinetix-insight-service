@@ -152,14 +152,28 @@ build_pit_rfm_features <- function(tx_df, cutoff_date) {
   }
 
   dates <- as.Date(as.character(tx_df$invoice_date), format = "%Y-%m-%d")
-  hist_df <- tx_df[!is.na(dates) & dates <= cutoff, , drop = FALSE]
-  hist_dates <- dates[!is.na(dates) & dates <= cutoff]
-  if (nrow(hist_df) == 0L) {
+  valid_mask <- !is.na(dates) & dates <= cutoff
+  if (!any(valid_mask)) {
     return(data.frame())
   }
 
-  cust_ids <- sort(unique(as.character(hist_df$customer_id)))
-  cust_ids <- cust_ids[nzchar(cust_ids)]
+  hist_df <- tx_df[valid_mask, , drop = FALSE]
+  hist_dates_num <- as.double(dates[valid_mask])
+  cutoff_num <- as.double(cutoff)
+  cust_col <- as.character(hist_df$customer_id)
+  non_empty <- nzchar(cust_col)
+  if (!any(non_empty)) {
+    return(data.frame())
+  }
+
+  qty_vec <- as.double(hist_df$quantity)
+  price_vec <- as.double(hist_df$unit_price)
+  cancel_vec <- as_logical_flag_vec(hist_df$is_cancellation)
+  inv_vec <- as.character(hist_df$invoice_id)
+  sku_vec <- as.character(hist_df$sku)
+
+  idx_by_cust <- split(which(non_empty), cust_col[non_empty])
+  cust_ids <- sort(names(idx_by_cust))
   m <- length(cust_ids)
 
   recency_days <- numeric(m)
@@ -174,17 +188,16 @@ build_pit_rfm_features <- function(tx_df, cutoff_date) {
   recent_90d_orders <- numeric(m)
 
   for (idx in seq_len(m)) {
-    cid <- cust_ids[[idx]]
-    mask <- as.character(hist_df$customer_id) == cid
-    sub <- hist_df[mask, , drop = FALSE]
-    sub_dates <- hist_dates[mask]
+    rows <- idx_by_cust[[cust_ids[[idx]]]]
+    is_cancel <- cancel_vec[rows]
+    sub_qty <- qty_vec[rows]
+    sub_price <- price_vec[rows]
+    sub_dates <- hist_dates_num[rows]
+    sub_inv <- inv_vec[rows]
+    sub_sku <- sku_vec[rows]
 
-    is_cancel <- as_logical_flag_vec(sub$is_cancellation)
-    pos_mask <- !is_cancel & as.double(sub$quantity) > 0.0 & as.double(sub$unit_price) > 0.0
-    pos_sub <- sub[pos_mask, , drop = FALSE]
-    pos_dates <- sub_dates[pos_mask]
-
-    if (nrow(pos_sub) == 0L) {
+    pos_mask <- !is_cancel & sub_qty > 0.0 & sub_price > 0.0
+    if (!any(pos_mask)) {
       recency_days[[idx]] <- 365.0
       frequency_invoices[[idx]] <- 0.0
       monetary_total[[idx]] <- 0.0
@@ -198,28 +211,28 @@ build_pit_rfm_features <- function(tx_df, cutoff_date) {
       next
     }
 
-    line_rev <- as.double(pos_sub$quantity) * as.double(pos_sub$unit_price)
-    invs <- unique(as.character(pos_sub$invoice_id))
-    n_inv <- length(invs)
+    pos_dates <- sub_dates[pos_mask]
+    pos_inv <- sub_inv[pos_mask]
+    line_rev <- sub_qty[pos_mask] * sub_price[pos_mask]
+    n_inv <- length(unique(pos_inv))
     first_dt <- min(pos_dates)
     last_dt <- max(pos_dates)
-    rec <- as.double(cutoff - last_dt)
-    ten <- as.double(cutoff - first_dt)
-    span <- as.double(last_dt - first_dt)
+    rec <- cutoff_num - last_dt
+    ten <- cutoff_num - first_dt
+    span <- last_dt - first_dt
 
     recency_days[[idx]] <- max(0.0, rec)
     frequency_invoices[[idx]] <- as.double(n_inv)
     monetary_total[[idx]] <- sum(line_rev)
     monetary_mean[[idx]] <- sum(line_rev) / as.double(n_inv)
-    distinct_skus[[idx]] <- as.double(length(unique(as.character(pos_sub$sku))))
+    distinct_skus[[idx]] <- as.double(length(unique(sub_sku[pos_mask])))
     tenure_days[[idx]] <- max(0.0, ten)
     avg_gap_days[[idx]] <- if (n_inv > 1L) span / as.double(n_inv - 1L) else max(30.0, ten)
     return_rate[[idx]] <- mean(as.double(is_cancel))
 
-    inv_30 <- unique(as.character(pos_sub$invoice_id[as.double(cutoff - pos_dates) <= 30.0]))
-    inv_90 <- unique(as.character(pos_sub$invoice_id[as.double(cutoff - pos_dates) <= 90.0]))
-    recent_30d_orders[[idx]] <- as.double(length(inv_30))
-    recent_90d_orders[[idx]] <- as.double(length(inv_90))
+    age_days <- cutoff_num - pos_dates
+    recent_30d_orders[[idx]] <- as.double(length(unique(pos_inv[age_days <= 30.0])))
+    recent_90d_orders[[idx]] <- as.double(length(unique(pos_inv[age_days <= 90.0])))
   }
 
   return(

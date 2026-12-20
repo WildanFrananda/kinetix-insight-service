@@ -14,14 +14,14 @@ echo "[1/4] Installing R dependencies (S7, readxl, jsonlite, lightgbm, word2vec,
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq curl unzip
-for pkg in r-cran-s7 r-cran-readxl r-cran-jsonlite r-cran-lightgbm r-cran-word2vec r-cran-aorsf r-cran-survival; do
+for pkg in r-cran-s7 r-cran-matrix r-cran-readxl r-cran-jsonlite r-cran-lightgbm r-cran-word2vec r-cran-aorsf r-cran-survival; do
   if apt-cache show "${pkg}" >/dev/null 2>&1; then
     apt-get install -y -qq "${pkg}"
   fi
 done
 MAKEFLAGS="-j$(nproc)" Rscript -e '
   options(repos = c(CRAN = "https://cloud.r-project.org"), timeout = 600)
-  needed <- c("S7", "readxl", "jsonlite", "lightgbm", "word2vec", "aorsf", "survival")
+  needed <- c("S7", "Matrix", "readxl", "jsonlite", "lightgbm", "word2vec", "aorsf", "survival")
   missing <- needed[!vapply(needed, requireNamespace, logical(1), quietly = TRUE)]
   if (length(missing) > 0L) {
     install.packages(missing)
