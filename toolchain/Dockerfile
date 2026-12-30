@@ -1,4 +1,4 @@
-FROM alpine:3.22.2@sha256:4b7ce07002c69e8f3d704a9c5d6fd3053be500b7f1c69fc0d80990c2ad8dd412 AS step
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS step
 
 ARG TARGETARCH
 
@@ -11,7 +11,7 @@ RUN tarball="step_linux_0.30.2_${TARGETARCH}.tar.gz" \
  && tar -xzf "/tmp/$tarball" -C /tmp \
  && install -m 0755 /tmp/step_0.30.2/bin/step /step
 
-FROM rocker/r-ver:4.6.2@sha256:b344cf44c8cfb787d9e091cb88a9694fbc771e7600edaa7b545030babfc05bf3
+FROM rocker/r-ver:4.6.2@sha256:110cf95959f349835d9885b80772332a2bae4512c19afce99828d4a194ebe84c
 
 RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \
